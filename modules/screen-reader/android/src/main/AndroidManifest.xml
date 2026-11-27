@@ -1,0 +1,42 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:tools="http://schemas.android.com/tools">
+  <!-- CaptureSwitch.kt: switch the capture service on/off. Granted once via adb. -->
+  <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
+  <!-- AppWatcher.kt: which app is in front. Granted in Settings → Usage access (or via adb appops). -->
+  <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+  <application>
+    <!-- Only the system can bind (BIND_ACCESSIBILITY_SERVICE). -->
+    <service
+      android:name="expo.modules.screenreader.ScreenDumpService"
+      android:exported="true"
+      android:label="Splitter screen capture"
+      android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+      <intent-filter>
+        <action android:name="android.accessibilityservice.AccessibilityService" />
+      </intent-filter>
+      <meta-data
+        android:name="android.accessibilityservice"
+        android:resource="@xml/screen_dump_config" />
+    </service>
+    <!-- Not exported: no other app can start, stop or talk to it. -->
+    <service
+      android:name="expo.modules.screenreader.AppWatcher"
+      android:exported="false"
+      android:foregroundServiceType="specialUse">
+      <property
+        android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+        android:value="Switches the app's own accessibility service on only while a shopping app is in front" />
+    </service>
+    <!-- Not exported: only the system's boot / app-updated broadcasts reach it. -->
+    <receiver android:name="expo.modules.screenreader.WatcherStartReceiver" android:exported="false">
+      <intent-filter>
+        <action android:name="android.intent.action.BOOT_COMPLETED" />
+        <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+      </intent-filter>
+    </receiver>
+  </application>
+</manifest>

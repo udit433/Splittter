@@ -1,0 +1,287 @@
+// Review one payment: its items (captured cart or bill photo), who's in, and each person's share.
+import * as ImagePicker from 'expo-image-picker';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native';
+import ScreenReader from '../../modules/screen-reader';
+import { Checkbox } from '../components/Checkbox';
+import { listCategories } from '../data/categories';
+import { listGroups } from '../data/groups';
+import { listKnownItems, saveKnownItem } from '../data/knownItems';
+import { getPayment, getSplit, ignorePayment, saveDraft, saveSplit, type Draft } from '../data/payments';
+import { listPeople } from '../data/people';
+import { syncPayments } from '../data/sync';
+import { useDb } from '../data/useDb';
+import { checkExtraction, type ExtractedItem } from '../extract/extractItems';
+import { makeExtractor } from '../extract/gemini';
+import { categoryName, sections } from '../items/categories';
+import { amountIssue } from '../match/findCart';
+import { needsCartRead, readCart } from '../match/readCart';
+import { splitBill } from '../split/splitBill';
+import { shortDate, titleCase } from '../summary/formatSummary';
+import { rupees } from '../summary/money';
+import { Badge, Button, Card, Chip, Chips, List, Row, Screen, SectionLabel, TextLink } from '../ui/components';
+import { color, space, type } from '../ui/theme';
+
+const NO_KEY = 'Add your free Gemini key in Settings to read items.';
+
+export default function Review() {
+  const db = useDb();
+  const id = useLocalSearchParams<{ id: string }>().id;
+  // Opened from the notification: the SMS may not be imported yet.
+  const [payment] = useState(() => (syncPayments(db), getPayment(db, id)));
+  const [saved] = useState(() => getSplit(db, id));
+  const people = useMemo(() => listPeople(db), [db]);
+  const groups = useMemo(() => listGroups(db), [db]);
+  const [cats] = useState(() => listCategories(db));
+
+  const [items, setItems] = useState<ExtractedItem[]>(saved?.items ?? payment?.draft?.items ?? []);
+  const [issues, setIssues] = useState<string[]>(saved ? [] : (payment?.draft?.issues ?? []));
+  const [busy, setBusy] = useState<string | null>(null);
+  const [editing, setEditing] = useState<number | null>(null);
+  const [groupName, setGroupName] = useState<string | null>(saved ? saved.groupName : (groups[0]?.name ?? null));
+  const [selected, setSelected] = useState<number[]>(() =>
+    saved ? saved.shares.flatMap((s) => (s.personId === null ? [] : [s.personId])) : (groups[0]?.memberIds ?? [])
+  );
+
+  const keep = (d: Draft) => {
+    saveDraft(db, id, d);
+    setItems(d.items);
+    setIssues(d.issues);
+  };
+
+  const run = async (label: string, job: (ex: NonNullable<Awaited<ReturnType<typeof makeExtractor>>>) => Promise<void>) => {
+    const ex = await makeExtractor();
+    if (!ex) return setIssues([NO_KEY]);
+    setBusy(label);
+    try {
+      await job(ex);
+    } catch (e) {
+      setIssues([(e as Error).message]);
+    } finally {
+      setBusy(null);
+    }
+  };
+  const opts = () => ({ categories: cats, known: listKnownItems(db) });
+
+  const readFromCart = () =>
+    run('Reading the cart…', async (ex) => {
+      if (!payment) return;
+      keep(await readCart(payment, ScreenReader.getDumps(), (pkg, snaps) => ex.extract(pkg, snaps, opts())));
+    });
+
+  const readPhoto = async (camera: boolean) => {
+    if (camera && !(await ImagePicker.requestCameraPermissionsAsync()).granted) return;
+    const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], base64: true, quality: 0.6 };
+    const picked = camera ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
+    const asset = picked.canceled ? null : picked.assets[0];
+    if (!asset?.base64 || !payment) return;
+    await run('Reading the bill…', async (ex) => {
+      const e = await ex.extractImage(asset.base64!, asset.mimeType ?? 'image/jpeg', opts());
+      const mismatch = amountIssue(e.finalAmount, payment.amount);
+      keep({ items: e.items, issues: [...(mismatch ? [mismatch] : []), ...checkExtraction(e).issues], from: 'photo' });
+    });
+  };
+
+  // On open: read the captured cart if not read yet, or if none was found last time (the result is kept on the payment).
+  useEffect(() => {
+    // State changes only after awaiting the key and the LLM, never synchronously here.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (payment && !saved && needsCartRead(payment.draft)) readFromCart();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const chosen = useMemo(() => people.filter((p) => selected.includes(p.id)), [people, selected]);
+  const split = useMemo(() => (payment && chosen.length ? splitBill(items, payment.amount, chosen) : null), [items, chosen, payment]);
+
+  if (!payment) {
+    return (
+      <Screen>
+        <Card>
+          <Text style={type.heading}>Payment not found</Text>
+          <Text style={type.small}>This SMS couldn&apos;t be read as a payment, or it is older than 6 months.</Text>
+        </Card>
+      </Screen>
+    );
+  }
+
+  const done = () => (router.canGoBack() ? router.back() : router.replace('/payments'));
+  const save = () => {
+    if (!split) return;
+    try {
+      const shares = split.shares
+        .filter((s) => s.amount !== 0)
+        .map((s) => ({ personId: s.personId, name: people.find((p) => p.id === s.personId)!.name, amount: s.amount }));
+      saveSplit(db, { paymentId: id, groupName, items, shares }, Date.now());
+      done();
+    } catch (e) {
+      Alert.alert((e as Error).message);
+    }
+  };
+  const ignore = () => {
+    ignorePayment(db, id);
+    done();
+  };
+  const setCategory = (i: number, category: string) => {
+    setItems((list) => list.map((x, j) => (j === i ? { ...x, category } : x)));
+    saveKnownItem(db, { name: items[i].name, category }); // next time the model gets it right
+    setEditing(null);
+  };
+  const removeItem = (i: number) => {
+    setItems((list) => list.filter((_, j) => j !== i));
+    setEditing(null);
+  };
+  const toggle = (pid: number) => setSelected((s) => (s.includes(pid) ? s.filter((x) => x !== pid) : [...s, pid]));
+  const pickGroup = (name: string | null) => {
+    setGroupName(name);
+    const g = groups.find((x) => x.name === name);
+    if (g) setSelected(g.memberIds);
+  };
+
+  const payee = titleCase(payment.merchant ?? payment.merchantRaw);
+  const when = `${shortDate(payment.receivedAt)}, ${new Date(payment.receivedAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}`;
+  const locked = saved?.settled ?? false;
+
+  return (
+    <Screen>
+      <Stack.Screen options={{ title: 'Split payment' }} />
+      <Card>
+        <View style={styles.top}>
+          <Text style={type.heading}>{payee}</Text>
+          <Badge
+            label={locked ? 'Settled' : payment.status === 'split' ? 'Split' : payment.status === 'ignored' ? 'Ignored' : 'To split'}
+            tone={payment.status === 'split' ? 'good' : payment.status === 'ignored' ? 'neutral' : 'warn'}
+          />
+        </View>
+        <Text style={styles.amount}>{rupees(payment.amount)}</Text>
+        <Text style={type.small}>{when}</Text>
+      </Card>
+
+      <SectionLabel>Items</SectionLabel>
+      {busy ? (
+        <Card style={styles.row}>
+          <ActivityIndicator color={color.primary} />
+          <Text style={type.small}>{busy}</Text>
+        </Card>
+      ) : (
+        <>
+          {issues.length > 0 && (
+            <Card style={styles.warn}>
+              {issues.map((x) => (
+                <Text key={x} style={type.small}>
+                  {x}
+                </Text>
+              ))}
+              {issues.includes(NO_KEY) && <TextLink title="Open Settings" onPress={() => router.push('/settings')} />}
+            </Card>
+          )}
+          {items.length > 0 ? (
+            <List>
+              {items.map((it, i) => (
+                <Row
+                  key={`${it.name}-${i}`}
+                  title={it.quantity > 1 ? `${it.name} ×${it.quantity}` : it.name}
+                  subtitle={categoryName(cats, it.category)}
+                  right={<Text style={styles.price}>{rupees(it.price)}</Text>}
+                  onPress={locked ? undefined : () => setEditing(editing === i ? null : i)}
+                />
+              ))}
+            </List>
+          ) : (
+            <Card>
+              <Text style={type.small}>No items: the total is split equally among the people below.</Text>
+            </Card>
+          )}
+          {editing !== null && items[editing] && (
+            <Card>
+              <Text style={type.heading}>{items[editing].name}</Text>
+              <Text style={type.small}>Pick what it is. Splitter remembers it for next time.</Text>
+              {sections(cats).map(({ section, categories }) => (
+                <View key={section} style={styles.section}>
+                  <Text style={type.label}>{section}</Text>
+                  <Chips>
+                    {categories.map((c) => (
+                      <Chip key={c.id} label={c.name} selected={items[editing].category === c.id} onPress={() => setCategory(editing, c.id)} />
+                    ))}
+                  </Chips>
+                </View>
+              ))}
+              <TextLink title="Remove this item" onPress={() => removeItem(editing)} />
+            </Card>
+          )}
+          {!locked && (
+            <Card>
+              <Text style={type.small}>Wrong or missing items?</Text>
+              <View style={styles.buttons}>
+                <View style={styles.grow}>
+                  <Button title="Bill photo" variant="secondary" onPress={() => readPhoto(false)} />
+                </View>
+                <View style={styles.grow}>
+                  <Button title="Camera" variant="secondary" onPress={() => readPhoto(true)} />
+                </View>
+              </View>
+              {payment.merchant && <TextLink title="Read the captured cart again" onPress={readFromCart} />}
+              {items.length > 0 && <TextLink title="Skip items, split the total equally" onPress={() => keep({ items: [], issues: [], from: 'none' })} />}
+            </Card>
+          )}
+        </>
+      )}
+
+      <SectionLabel>Who&apos;s in</SectionLabel>
+      <Card>
+        <Chips>
+          {groups.map((g) => (
+            <Chip key={g.id} label={g.name} selected={groupName === g.name} onPress={() => !locked && pickGroup(g.name)} />
+          ))}
+          <Chip label="No group" selected={groupName === null} onPress={() => !locked && pickGroup(null)} />
+        </Chips>
+        {people.map((p) => (
+          <Checkbox key={p.id} label={p.name} checked={selected.includes(p.id)} onToggle={() => !locked && toggle(p.id)} />
+        ))}
+      </Card>
+
+      <SectionLabel>Shares</SectionLabel>
+      {split ? (
+        <List>
+          {split.shares.map((s) => {
+            const name = people.find((p) => p.id === s.personId)!.name;
+            return <Row key={s.personId} title={name} right={<Text style={styles.price}>{rupees(s.amount)}</Text>} />;
+          })}
+        </List>
+      ) : (
+        <Card>
+          <Text style={type.small}>Tick at least one person.</Text>
+        </Card>
+      )}
+      {split && split.nobodyCanHave.length > 0 && (
+        <Card style={styles.warn}>
+          <Text style={type.small}>
+            Nobody ticked has {split.nobodyCanHave.map((x) => x.name).join(', ')}, so it&apos;s shared by everyone.
+          </Text>
+        </Card>
+      )}
+
+      {locked ? (
+        <Card>
+          <Text style={type.small}>Settled. It&apos;s in History.</Text>
+        </Card>
+      ) : (
+        <>
+          <Button title={payment.status === 'split' ? 'Save changes' : 'Save split'} onPress={save} disabled={!split || busy !== null} />
+          {payment.status !== 'split' && <Button title="Ignore, not shared" variant="secondary" onPress={ignore} />}
+        </>
+      )}
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  amount: { fontSize: 32, fontWeight: '700', color: color.text, fontVariant: ['tabular-nums'] },
+  price: { fontSize: 15, fontWeight: '600', color: color.text, fontVariant: ['tabular-nums'] },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  warn: { backgroundColor: color.warnSoft, borderColor: '#F4DDB0' },
+  section: { gap: space.xs },
+  buttons: { flexDirection: 'row', gap: space.sm },
+  grow: { flex: 1 },
+});

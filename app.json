@@ -1,0 +1,51 @@
+{
+  "expo": {
+    "name": "splitter",
+    "slug": "splitter",
+    "scheme": "splitter",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "com.splitter.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "runtimeVersion": {
+        "policy": "fingerprint"
+      }
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "eb7c09fa-5f11-4961-a220-c05dd0625eaf"
+      }
+    },
+    "plugins": [
+      "expo-router",
+      "expo-sqlite",
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Pick a bill photo or screenshot to split.",
+          "cameraPermission": "Take a photo of a bill to split.",
+          "microphonePermission": false
+        }
+      ]
+    ],
+    "updates": {
+      "url": "https://u.expo.dev/eb7c09fa-5f11-4961-a220-c05dd0625eaf"
+    }
+  }
+}

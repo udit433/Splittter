@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the shopping/food apps (package ids verified from screen dumps; TargetApps.kt). Never add
+     payment or banking apps: the service must never read them. AppWatcher keeps the service switched
+     off whenever another app is in front, because payment apps refuse to work while any is on.
+     Not set: android:isAccessibilityTool="true". It lets the service read views apps mark as sensitive,
+     which payment apps treat as a threat. -->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+  android:packageNames="in.swiggy.android,com.application.zomato,com.grofers.customerapp,com.zeptoconsumerapp,com.flipkart.android,com.ownly.customer"
+  android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged|typeViewClicked"
+  android:accessibilityFeedbackType="feedbackGeneric"
+  android:accessibilityFlags="flagRetrieveInteractiveWindows|flagIncludeNotImportantViews"
+  android:canRetrieveWindowContent="true"
+  android:notificationTimeout="300"
+  android:description="@string/screen_dump_description" />

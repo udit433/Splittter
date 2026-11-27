@@ -1,0 +1,11 @@
+# Copy to config.yml (gitignored) and fill in. Never commit config.yml.
+splitwise:
+  # https://secure.splitwise.com/apps → register an app → generate a personal API key on its details page
+  api_key: "your-splitwise-api-key"
+  # Leave 0 on first run of `npm run splitwise:smoke` to list your groups, then set it
+  group_id: 0
+gemini:
+  # Free key: https://aistudio.google.com → Get API key. Free tier: Google may use requests to improve its products.
+  api_key: "your-gemini-api-key"
+  # Tried in order; the next is used when one is overloaded (503) or out of free quota (429).
+  models: ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.1-flash-lite"]

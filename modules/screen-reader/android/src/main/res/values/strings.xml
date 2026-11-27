@@ -1,0 +1,3 @@
+<resources>
+  <string name="screen_dump_description">Reads cart and order screens in Zepto, Blinkit, Instamart, Flipkart, Zomato and Rapido so Splitter knows what you bought. Ignores all other apps.</string>
+</resources>
