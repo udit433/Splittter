@@ -105,11 +105,21 @@ describe('a payment', () => {
     ];
     saveSplit(db, { paymentId: 'a', groupName: 'Pine House', items: [milk, bread], shares }, NOW);
     expect(getPayment(db, 'a')?.status).toBe('split');
-    expect(getSplit(db, 'a')).toEqual({ groupName: 'Pine House', items: [milk, bread], shares, settled: false });
+    expect(getSplit(db, 'a')).toEqual({ groupName: 'Pine House', items: [milk, bread], shares, settled: false, method: null });
 
     // Saving again replaces it.
     saveSplit(db, { paymentId: 'a', groupName: null, items: [], shares: [{ personId: 1, name: 'Me', amount: 100 }] }, NOW);
     expect(getSplit(db, 'a')?.shares).toEqual([{ personId: 1, name: 'Me', amount: 100 }]);
+  });
+
+  it('keeps how it was split by hand (method and what was typed), so it reopens the same', () => {
+    const shares = [
+      { personId: 1, name: 'Me', amount: 66.67 },
+      { personId: 2, name: 'Amit', amount: 33.33 },
+    ];
+    const method = { kind: 'shares' as const, values: { 1: '2', 2: '1' } };
+    saveSplit(db, { paymentId: 'a', groupName: null, items: [], shares, method }, NOW);
+    expect(getSplit(db, 'a')?.method).toEqual(method);
   });
 });
 

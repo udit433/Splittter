@@ -4,6 +4,7 @@ import { categorize, payeeKey } from '../finance/categorize';
 import { SPEND_CATEGORIES } from '../finance/spendCategories';
 import { identifyMerchant } from '../sms/identifyMerchant';
 import { isBankSender, senderHeader } from '../sms/senders';
+import type { SplitMethod } from '../split/manualSplit';
 import type { SbiStatement } from '../statement/parseSbiStatement';
 import { toPayments, type BankSms, type Payment } from '../sms/payments';
 import { rupees } from '../summary/money';
@@ -25,7 +26,8 @@ export type StoredPayment = Omit<Payment, 'source'> & {
   payeeName: string | null; // the owner's name for this payee (setPayeeName)
 };
 export type Share = { personId: number | null; name: string; amount: number };
-export type Split = { groupName: string | null; items: ExtractedItem[]; shares: Share[]; settled: boolean };
+export type SplitMethodSaved = { kind: SplitMethod; values: Record<number, string> }; // values as typed, per person id
+export type Split = { groupName: string | null; items: ExtractedItem[]; shares: Share[]; settled: boolean; method: SplitMethodSaved | null };
 export type GroupSummary = {
   groupName: string;
   total: number;
@@ -294,7 +296,7 @@ export function ignorePayment(db: Db, id: string) {
 /** Saves (or replaces) a payment's split; the shares must add up to the amount paid. */
 export function saveSplit(
   db: Db,
-  s: { paymentId: string; groupName: string | null; items: ExtractedItem[]; shares: Share[] },
+  s: { paymentId: string; groupName: string | null; items: ExtractedItem[]; shares: Share[]; method?: SplitMethodSaved | null },
   now: number
 ) {
   const payment = getPayment(db, s.paymentId);
@@ -304,11 +306,12 @@ export function saveSplit(
   if (getSplit(db, s.paymentId)?.settled) throw new Error("Already settled; it's in History");
   db.transaction(() => {
     db.run('DELETE FROM splits WHERE payment_id = ?', [s.paymentId]);
-    db.run('INSERT INTO splits (payment_id, group_name, items, saved_at) VALUES (?, ?, ?, ?)', [
+    db.run('INSERT INTO splits (payment_id, group_name, items, saved_at, method) VALUES (?, ?, ?, ?, ?)', [
       s.paymentId,
       s.groupName,
       JSON.stringify(s.items),
       now,
+      s.method ? JSON.stringify(s.method) : null,
     ]);
     for (const x of s.shares) {
       db.run('INSERT INTO split_shares (payment_id, person_id, name, amount) VALUES (?, ?, ?, ?)', [s.paymentId, x.personId, x.name, x.amount]);
@@ -318,8 +321,8 @@ export function saveSplit(
 }
 
 export function getSplit(db: Db, paymentId: string): Split | null {
-  const row = db.all<{ group_name: string | null; items: string; period_id: number | null }>(
-    'SELECT group_name, items, period_id FROM splits WHERE payment_id = ?',
+  const row = db.all<{ group_name: string | null; items: string; period_id: number | null; method: string | null }>(
+    'SELECT group_name, items, period_id, method FROM splits WHERE payment_id = ?',
     [paymentId]
   )[0];
   if (!row) return null;
@@ -332,6 +335,7 @@ export function getSplit(db: Db, paymentId: string): Split | null {
     items: JSON.parse(row.items),
     shares: shares.map((x) => ({ personId: x.person_id, name: x.name, amount: x.amount })),
     settled: row.period_id !== null,
+    method: row.method ? JSON.parse(row.method) : null,
   };
 }
 

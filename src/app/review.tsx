@@ -1,10 +1,11 @@
 // Review one payment: its items (captured cart or bill photo), who's in, and each person's share.
 import * as ImagePicker from 'expo-image-picker';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native';
 import ScreenReader from '../../modules/screen-reader';
 import { Checkbox } from '../components/Checkbox';
+import { SplitInputs } from '../components/SplitInputs';
 import { listCategories } from '../data/categories';
 import { listGroups } from '../data/groups';
 import { listKnownItems, saveKnownItem } from '../data/knownItems';
@@ -19,6 +20,7 @@ import { spendCategoryName } from '../finance/spendCategories';
 import { categoryName, sections } from '../items/categories';
 import { amountIssue } from '../match/findCart';
 import { needsCartRead, readCart } from '../match/readCart';
+import { manualSplit, type SplitMethod } from '../split/manualSplit';
 import { splitBill } from '../split/splitBill';
 import { shortDate } from '../summary/formatSummary';
 import { rupees } from '../summary/money';
@@ -52,8 +54,15 @@ export default function Review() {
   const [editing, setEditing] = useState<number | null>(null);
   const [groupName, setGroupName] = useState<string | null>(saved ? saved.groupName : (groups[0]?.name ?? null));
   const [selected, setSelected] = useState<number[]>(() =>
-    saved ? saved.shares.flatMap((s) => (s.personId === null ? [] : [s.personId])) : (groups[0]?.memberIds ?? [])
+    saved?.method
+      ? Object.keys(saved.method.values).map(Number) // everyone it was split between, even at 0
+      : saved
+        ? saved.shares.flatMap((s) => (s.personId === null ? [] : [s.personId]))
+        : (groups[0]?.memberIds ?? [])
   );
+  // 'auto' = by items (or equally without items); else split by hand, with what was typed per person.
+  const [method, setMethod] = useState<'auto' | SplitMethod>(saved?.method?.kind ?? 'auto');
+  const [typed, setTyped] = useState<Record<number, string>>(saved?.method?.values ?? {});
 
   const keep = (d: Draft) => {
     saveDraft(db, id, d);
@@ -103,7 +112,13 @@ export default function Review() {
   }, []);
 
   const chosen = useMemo(() => people.filter((p) => selected.includes(p.id)), [people, selected]);
-  const split = useMemo(() => (payment && chosen.length ? splitBill(items, payment.amount, chosen) : null), [items, chosen, payment]);
+  const valueOf = useCallback((pid: number) => typed[pid] ?? (method === 'shares' ? '1' : ''), [typed, method]);
+  const split = useMemo(() => {
+    if (!payment || !chosen.length) return null;
+    if (method === 'auto') return { ...splitBill(items, payment.amount, chosen), issue: null };
+    const r = manualSplit(method, payment.amount, chosen.map((p) => ({ personId: p.id, value: valueOf(p.id) })));
+    return { shares: r.shares, nobodyCanHave: [], issue: r.issue };
+  }, [items, chosen, payment, method, valueOf]);
 
   if (!payment) {
     return (
@@ -118,12 +133,13 @@ export default function Review() {
 
   const done = () => (router.canGoBack() ? router.back() : router.replace('/payments'));
   const save = () => {
-    if (!split) return;
+    if (!split || split.issue) return;
     try {
       const shares = split.shares
         .filter((s) => s.amount !== 0)
         .map((s) => ({ personId: s.personId, name: people.find((p) => p.id === s.personId)!.name, amount: s.amount }));
-      saveSplit(db, { paymentId: id, groupName, items, shares }, Date.now());
+      const how = method === 'auto' ? null : { kind: method, values: Object.fromEntries(chosen.map((p) => [p.id, valueOf(p.id)])) };
+      saveSplit(db, { paymentId: id, groupName, items, shares, method: how }, Date.now());
       done();
     } catch (e) {
       Alert.alert((e as Error).message);
@@ -165,6 +181,11 @@ export default function Review() {
     setRenaming(null);
   };
   const toggle = (pid: number) => setSelected((s) => (s.includes(pid) ? s.filter((x) => x !== pid) : [...s, pid]));
+  const pickMethod = (m: 'auto' | SplitMethod) => {
+    if (m === method) return;
+    setMethod(m);
+    setTyped({}); // numbers typed for another method mean something else
+  };
   const pickGroup = (name: string | null) => {
     setGroupName(name);
     const g = groups.find((x) => x.name === name);
@@ -327,7 +348,40 @@ export default function Review() {
       </Card>
 
       <SectionLabel>Shares</SectionLabel>
-      {split ? (
+      <Chips>
+        {(
+          [
+            ['auto', items.length ? 'By items' : 'Equally'],
+            ['amounts', 'Amounts'],
+            ['percent', 'Percent'],
+            ['shares', 'Shares'],
+          ] as const
+        ).map(([m, label]) => (
+          <Chip key={m} label={label} selected={method === m} onPress={() => !locked && pickMethod(m)} />
+        ))}
+      </Chips>
+      {split && method !== 'auto' ? (
+        <Card>
+          <Text style={type.small}>
+            {method === 'amounts'
+              ? 'Type what each person spent.'
+              : method === 'percent'
+                ? "Type each person's percentage."
+                : 'Type a ratio, e.g. 2 and 1 for twice as much.'}
+          </Text>
+          <SplitInputs
+            method={method}
+            people={chosen}
+            valueOf={valueOf}
+            amountOf={(pid) => split.shares.find((s) => s.personId === pid)?.amount ?? 0}
+            onChange={(pid, v) => setTyped((t) => ({ ...t, [pid]: v }))}
+            editable={!locked}
+          />
+          <Text style={[type.small, split.issue ? styles.issue : styles.ok]}>
+            {split.issue ?? `Adds up to ${rupees(payment.amount)} ✓`}
+          </Text>
+        </Card>
+      ) : split ? (
         <List>
           {split.shares.map((s) => {
             const name = people.find((p) => p.id === s.personId)!.name;
@@ -353,7 +407,7 @@ export default function Review() {
         </Card>
       ) : (
         <>
-          <Button title={payment.status === 'split' ? 'Save changes' : 'Save split'} onPress={save} disabled={!split || busy !== null} />
+          <Button title={payment.status === 'split' ? 'Save changes' : 'Save split'} onPress={save} disabled={!split || split.issue !== null || busy !== null} />
           {payment.status !== 'split' && <Button title="Only mine, not shared" variant="secondary" onPress={ignore} />}
         </>
       )}
@@ -370,6 +424,8 @@ const styles = StyleSheet.create({
   section: { gap: space.xs },
   buttons: { flexDirection: 'row', gap: space.sm },
   grow: { flex: 1 },
+  issue: { color: color.warn, fontWeight: '600' },
+  ok: { color: color.primary, fontWeight: '600' },
 });
 
 export { ErrorBoundary } from '../ui/ErrorScreen'; // a crash shows a way back, not a black screen

@@ -25,15 +25,19 @@ export function splitBill(items: readonly SplitItem[], total: number, people: re
   const itemsSum = items.reduce((s, i) => s + i.price, 0);
   const exact = people.map((p) => (itemsSum > 0 ? (itemShare.get(p.id)! / itemsSum) * total : total / people.length));
 
-  // Round to paise; hand leftover paise to the largest remainders so the shares add up to the total.
+  const rounded = roundToTotal(exact, total);
+  return { shares: people.map((p, i) => ({ personId: p.id, amount: rounded[i] })), nobodyCanHave };
+}
+
+/** Exact amounts that add up to `total` → rupees to the paisa that still add up to it: leftover paise go to the largest remainders. */
+export function roundToTotal(exact: readonly number[], total: number): number[] {
   const totalPaise = Math.round(total * 100);
   const paise = exact.map((a) => Math.floor(a * 100 + 1e-6));
   const leftover = totalPaise - paise.reduce((a, b) => a + b, 0);
   exact
     .map((a, i) => ({ i, rem: a * 100 - paise[i] }))
     .sort((x, y) => y.rem - x.rem)
-    .slice(0, leftover)
+    .slice(0, Math.max(0, leftover))
     .forEach(({ i }) => paise[i]++);
-
-  return { shares: people.map((p, i) => ({ personId: p.id, amount: paise[i] / 100 })), nobodyCanHave };
+  return paise.map((p) => p / 100);
 }

@@ -18,9 +18,9 @@ export function fromExpo(db: SQLiteDatabase): Db {
   };
 }
 
-const VERSION = 5;
+const VERSION = 6;
 
-/** Creates/upgrades the schema (PRAGMA user_version tracks it). Version 1 seeds the flat; 2 adds categories; 3 payments and splits; 4 spending categories and statements; 5 payee names and own categories. */
+/** Creates/upgrades the schema (PRAGMA user_version tracks it). Version 1 seeds the flat; 2 adds categories; 3 payments and splits; 4 spending categories and statements; 5 payee names and own categories; 6 split method. */
 export function migrate(db: Db) {
   db.exec('PRAGMA foreign_keys = ON'); // off by default and per connection
   const version = db.all<{ user_version: number }>('PRAGMA user_version')[0]?.user_version ?? 0;
@@ -133,6 +133,11 @@ export function migrate(db: Db) {
           name TEXT NOT NULL UNIQUE COLLATE NOCASE,
           added_at INTEGER NOT NULL
         );
+      `);
+    }
+    if (version < 6) {
+      db.exec(`
+        ALTER TABLE splits ADD COLUMN method TEXT;  -- JSON {kind, values}: split by hand (src/split/manualSplit.ts); null = by items / equally
       `);
     }
     db.exec(`PRAGMA user_version = ${VERSION}`);
