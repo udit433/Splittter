@@ -19,3 +19,5 @@ export default function Period() {
     </Screen>
   );
 }
+
+export { ErrorBoundary } from '../ui/ErrorScreen'; // a crash shows a way back, not a black screen

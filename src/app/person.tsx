@@ -62,3 +62,5 @@ export default function Person() {
 }
 
 const styles = StyleSheet.create({ gap: { gap: space.xs } });
+
+export { ErrorBoundary } from '../ui/ErrorScreen'; // a crash shows a way back, not a black screen

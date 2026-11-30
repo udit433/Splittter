@@ -162,3 +162,5 @@ const styles = StyleSheet.create({
   },
   iconText: { fontSize: 20 },
 });
+
+export { ErrorBoundary } from '../ui/ErrorScreen'; // a crash shows a way back, not a black screen

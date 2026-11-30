@@ -140,3 +140,5 @@ const styles = StyleSheet.create({
   warn: { backgroundColor: color.warnSoft, borderColor: '#F4DDB0' },
   warnText: { color: color.warn },
 });
+
+export { ErrorBoundary } from '../ui/ErrorScreen'; // a crash shows a way back, not a black screen

@@ -45,3 +45,5 @@ const styles = StyleSheet.create({
   meta: { gap: 2 },
   text: { fontFamily: 'monospace', fontSize: 12, lineHeight: 17, color: color.text },
 });
+
+export { ErrorBoundary } from '../ui/ErrorScreen'; // a crash shows a way back, not a black screen

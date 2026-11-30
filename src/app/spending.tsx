@@ -9,12 +9,9 @@ import { byCategory, filterSpending, lastMonths, monthTotals, mySpending, sortSp
 import { spendCategoryName } from '../finance/spendCategories';
 import { rupees, shortRupees } from '../summary/money';
 import { Avatar, Badge, Card, Chip, Chips, Empty, List, Row, Screen, SectionLabel, TextLink } from '../ui/components';
-import { SOURCE } from '../ui/paymentLabels';
+import { dayLabel, monthName, SOURCE } from '../ui/paymentLabels';
 import { color, radius, space, type } from '../ui/theme';
 
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const monthName = (ym: string) => MONTHS[Number(ym.slice(5)) - 1];
-const dayLabel = (ymd: string) => `${Number(ymd.slice(8))} ${monthName(ymd).slice(0, 3)}`;
 const COLUMN_HEIGHT = 96;
 const now = () => Date.now(); // read on focus (keeps render pure)
 
@@ -185,3 +182,5 @@ const styles = StyleSheet.create({
   right: { alignItems: 'flex-end', gap: 4 },
   amount: { fontSize: 16, fontWeight: '700', color: color.text },
 });
+
+export { ErrorBoundary } from '../ui/ErrorScreen'; // a crash shows a way back, not a black screen

@@ -371,3 +371,5 @@ const styles = StyleSheet.create({
   buttons: { flexDirection: 'row', gap: space.sm },
   grow: { flex: 1 },
 });
+
+export { ErrorBoundary } from '../ui/ErrorScreen'; // a crash shows a way back, not a black screen

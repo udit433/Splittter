@@ -157,3 +157,5 @@ const styles = StyleSheet.create({
   right: { alignItems: 'flex-end', gap: 4 },
   amount: { fontSize: 16, fontWeight: '700', color: color.text, fontVariant: ['tabular-nums'] },
 });
+
+export { ErrorBoundary } from '../ui/ErrorScreen'; // a crash shows a way back, not a black screen

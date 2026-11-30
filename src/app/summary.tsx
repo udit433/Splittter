@@ -53,3 +53,5 @@ export default function Summary() {
     </Screen>
   );
 }
+
+export { ErrorBoundary } from '../ui/ErrorScreen'; // a crash shows a way back, not a black screen
