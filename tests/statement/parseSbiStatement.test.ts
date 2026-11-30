@@ -1,5 +1,5 @@
 import { parseSbiStatement } from '../../src/statement/parseSbiStatement';
-import { SBI_STATEMENT } from './sbiFixture';
+import { SBI_STATEMENT, SBI_STATEMENT_BY_POSITION } from './sbiFixture';
 
 describe('parseSbiStatement', () => {
   const s = parseSbiStatement(SBI_STATEMENT)!;
@@ -48,5 +48,27 @@ describe('parseSbiStatement', () => {
 
   it('returns null for something that is not an SBI statement', () => {
     expect(parseSbiStatement('Hello')).toBeNull();
+  });
+
+  it('has nothing it could not read in a well-formed statement', () => {
+    expect(s.unread).toBe(0);
+  });
+});
+
+describe('parseSbiStatement, text ordered by position (as on the phone)', () => {
+  const s = parseSbiStatement(SBI_STATEMENT_BY_POSITION)!;
+
+  it('reads the payee after UPI/DR/<reference>/ even when the amounts sit in the middle of the row', () => {
+    expect(s.rows.map((r) => [r.date, r.amount, r.ref, r.payee, r.vpa])).toEqual([
+      ['2026-06-01', 120, '111111111111', 'SHOPKEEP', 'shopkeeper'],
+      ['2026-06-02', 250.5, '222222222222', 'ZOMATO', 'payzomato@'],
+      ['2026-06-03', 99, '333333333333', 'A B C FOODS', 'abcfoods'],
+      ['2026-06-04', 50, '444444444444', 'MOHAN ST', null],
+      ['2026-06-06', 10, '666666666666', 'TEA STAL', 'q111222333@'],
+    ]);
+  });
+
+  it('counts the rows it could not read (no amounts found)', () => {
+    expect(s.unread).toBe(1);
   });
 });

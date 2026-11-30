@@ -12,3 +12,11 @@ export function rupees(amount: number): string {
   const rest = Math.abs(paise % 100);
   return `₹${groupIndian(whole)}${rest ? `.${String(rest).padStart(2, '0')}` : ''}`;
 }
+
+/** For tight spots (month columns): ₹950, ₹12.3k, ₹1.2L. */
+export function shortRupees(amount: number): string {
+  const short = (n: number, unit: string) => `₹${n.toFixed(1).replace(/\.0$/, '')}${unit}`;
+  if (amount < 1000) return `₹${Math.round(amount)}`;
+  if (amount < 1_00_000) return short(amount / 1000, 'k');
+  return short(amount / 1_00_000, 'L');
+}

@@ -53,3 +53,27 @@ NA/YESB/friend@ok/UPI   0011111111111 AT
 500.00 22,045.50
 ********* End of Statement **********
 **This is computer generated statement and does not require a signature.**`;
+
+// The same kind of rows as a PDF reader that orders text by position gives them (PdfBox on the phone): each row's
+// amounts sit on the line they're level with, so they can come before the rest of its description.
+export const SBI_STATEMENT_BY_POSITION = `Statement of Mr. RAVI  KUMAR (A/c-xxxxxxxxxxxxxx456) between 01/06/2026 to 28/11/2026
+Txn Date Value Date Description Debit Credit Balance
+01-06-2026 01-06-2026 WDL TFR 120.00 5,000.00
+UPI/DR/111111111111/SHOPKEEP/PUNB/s
+hopkeeper/UPI   0011111111111 AT 01234
+SOME BRANCH CITY
+02-06-2026 02-06-2026 WDL TFR   UPI/DR/222222222222/ZOMATO/HDFC/pay 250.50 4,749.50
+zomato@/UPI   0011111111111 AT 01234
+SOME BRANCH CITY
+03-06-2026 03-06-2026 WDL TFR   UPI/DR/333333333333/A B C 99.00 4,650.50
+FOODS/YESB/abcfoods/UPI   0011111111111 AT 01234
+**This is computer generated statement and does not require a signature.**
+Statement of Mr. RAVI  KUMAR (A/c-xxxxxxxxxxxxxx456) between 01/06/2026 to 28/11/2026
+Txn Date Value Date Description Debit Credit Balance
+SOME BRANCH CITY
+04-06-2026 04-06-2026 WDL TFR   UPI/DR/444444444444/MOHAN ST 50.00 4,600.50
+0011111111111 AT 01234 SOME BRANCH CITY
+05-06-2026 05-06-2026 WDL TFR   UPI/DR/555555555555/NO AMOUNT/HDFC/x/UPI
+06-06-2026 06-06-2026 WDL TFR   UPI/DR/666666666666/
+TEA STAL/PYTM/q111222333@/UPI 10.00 4,590.50
+********* End of Statement **********`;

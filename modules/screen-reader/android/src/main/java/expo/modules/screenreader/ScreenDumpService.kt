@@ -151,7 +151,11 @@ class ScreenDumpService : AccessibilityService() {
     val dir = File(dumpDir(this), pkg).apply { mkdirs() }
     val name = orderId ?: if (isCart) "cart" else "screen"
     File(dir, "$name-${System.currentTimeMillis()}.txt").writeText(text)
-    dir.listFiles()?.sortedByDescending { it.lastModified() }?.drop(MAX_PER_APP)?.forEach { it.delete() }
+    // Kept for a week and a day: the SBI statement comes weekly, and its payments are matched to these then.
+    val keepFrom = System.currentTimeMillis() - KEEP_MS
+    dir.listFiles()?.sortedByDescending { it.lastModified() }?.forEachIndexed { i, f ->
+      if (i >= MAX_PER_APP || f.lastModified() < keepFrom) f.delete()
+    }
   }
 
   private fun onCartSnapshot(pkg: String, text: String, listAtEnd: Boolean) {
@@ -265,7 +269,8 @@ class ScreenDumpService : AccessibilityService() {
     private const val DEBOUNCE_MS = 500L
     private const val MAX_WAIT_MS = 1500L
     private const val SAME_ORDER_MS = 60_000L
-    private const val MAX_PER_APP = 100
+    private const val KEEP_MS = 8 * 24 * 60 * 60_000L // matches RECENT_MS in src/data/payments.ts
+    private const val MAX_PER_APP = 1000 // safety cap (a few MB of text per app)
     private const val SKIPPED_FILE = "last-skipped.txt"
     private const val FOCUS_CHECK_MS = 1000L
     private const val LEAVE_CHECK_MS = 200L

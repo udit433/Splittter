@@ -1,6 +1,6 @@
 // Reads the text of an SBI account statement PDF (the one SBI's WhatsApp banking sends): one entry per row.
-// Works on the text with or without line breaks: rows are found by their two leading dates, and each row ends
-// at its "amount balance" pair. Page headers/footers are removed first (a row can continue on the next page).
+// Works on the text with or without line breaks: rows are found by their two leading dates, and each row has
+// one "amount balance" pair (anywhere in it). Page headers/footers are removed first (a row can continue on the next page).
 
 export type StatementRow = {
   date: string; // YYYY-MM-DD
@@ -13,7 +13,7 @@ export type StatementRow = {
   selfTransfer: boolean; // to an account in my own name
   description: string;
 };
-export type SbiStatement = { holder: string; account: string; rows: StatementRow[] };
+export type SbiStatement = { holder: string; account: string; rows: StatementRow[]; unread: number }; // unread = rows with no amounts found
 
 const HEADER = /Statement of\s+(?:(?:Mr|Ms|Mrs|Miss|Dr)\.?\s+)?(.+?)\s*\(A\/c-\s*[x*]*(\d+)\)/i;
 const PAGE_NOISE = [
@@ -31,8 +31,9 @@ const digits = (s: string) => s.replace(/\D/g, '');
 const squash = (s: string) => s.replace(/\s+/g, ' ').trim();
 
 function payeeOf(desc: string): { ref: string | null; payee: string; vpa: string | null } {
-  const upi = /UPI\/(?:DR|CR)\/([\d\s]+)\/([^/]*)\/([^/]*)\/([^/]*)\//.exec(desc);
-  if (upi) return { ref: digits(upi[1]), payee: squash(upi[2]), vpa: upi[4].replace(/\s+/g, '') || null };
+  // UPI/DR/<reference>/<payee>[/<bank>/<UPI id>/…]: only the payee is needed, the rest may be missing.
+  const upi = /UPI\/(?:DR|CR)\/([\d\s]+)\/([^/]*)(?:\/[^/]*(?:\/([^/]*))?)?/.exec(desc.replace(BRANCH, ''));
+  if (upi) return { ref: digits(upi[1]), payee: squash(upi[2]) || 'Unknown payee', vpa: upi[3]?.replace(/\s+/g, '') || null };
   const imps = /IMPS\/([\d\s]+)\/([^/]*)\//.exec(desc);
   if (imps) return { ref: digits(imps[1]), payee: squash(imps[2]), vpa: null };
   const own = /DIRECT DR\s+\d+\s+OF\s+(?:(?:Mr|Ms|Mrs|Miss|Dr)\.?\s+)?(.+?)(?:\s+AT\s+\d{5}\b|$)/i.exec(desc);
@@ -60,12 +61,14 @@ export function parseSbiStatement(text: string): SbiStatement | null {
 
   const starts = [...body.matchAll(ROW_START)];
   const rows: StatementRow[] = [];
+  let unread = 0;
   let prevBalance: number | null = null;
   starts.forEach((m, i) => {
     const segment = body.slice(m.index! + m[0].length, starts[i + 1]?.index ?? body.length);
     const a = AMOUNTS.exec(segment);
-    if (!a) return;
-    const description = squash(segment.slice(0, a.index));
+    if (!a) return unread++;
+    // The amounts can sit mid-description when the PDF reader orders text by position: the row is both sides.
+    const description = squash(`${segment.slice(0, a.index)} ${segment.slice(a.index + a[0].length)}`);
     const amount = num(a[1]);
     const balance = num(a[2]);
     const kind: StatementRow['kind'] =
@@ -82,5 +85,5 @@ export function parseSbiStatement(text: string): SbiStatement | null {
       description,
     });
   });
-  return rows.length ? { holder, account: head[2], rows } : null;
+  return rows.length ? { holder, account: head[2], rows, unread } : null;
 }

@@ -22,4 +22,6 @@ export const SPEND_CATEGORIES: readonly SpendCategory[] = [
   { id: 'self-transfer', name: 'Own accounts', spend: false },
 ];
 
-export const spendCategoryName = (id: string | null) => SPEND_CATEGORIES.find((c) => c.id === id)?.name ?? 'Not set';
+/** Pass the full list (src/data/spendCategories.ts) to name the owner's own categories too. */
+export const spendCategoryName = (id: string | null, all: readonly SpendCategory[] = SPEND_CATEGORIES) =>
+  all.find((c) => c.id === id)?.name ?? 'Not set';

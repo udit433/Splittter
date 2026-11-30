@@ -40,7 +40,7 @@ export default function Person() {
       <Card>
         <Field
           label="Name"
-          placeholder="e.g. Aryan"
+          placeholder="e.g. Amit"
           value={form.name}
           onChangeText={(name) => setForm((f) => ({ ...f, name }))}
           autoCapitalize="words"

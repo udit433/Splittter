@@ -11,12 +11,12 @@ describe('rupees', () => {
 describe('formatSummary', () => {
   it('gives the per-person amounts to type into Splitwise, then the items for its notes', () => {
     const text = formatSummary({
-      groupName: 'Padma House',
+      groupName: 'Pine House',
       total: 338,
       people: [
-        { name: 'Aryan', amount: 159 },
+        { name: 'Amit', amount: 159 },
         { name: 'Me', amount: 60 },
-        { name: 'Swati', amount: 119 },
+        { name: 'Sonal', amount: 119 },
       ],
       payments: [
         {
@@ -34,10 +34,10 @@ describe('formatSummary', () => {
     });
     expect(text).toBe(
       [
-        'Padma House: ₹338 (14 Nov – 21 Nov)',
-        'Aryan ₹159',
+        'Pine House: ₹338 (14 Nov – 21 Nov)',
+        'Amit ₹159',
         'Me ₹60',
-        'Swati ₹119',
+        'Sonal ₹119',
         '',
         '14 Nov · Instamart ₹100: Milk ×2, Bread',
         '21 Nov · Zepto Marketpla ₹238',

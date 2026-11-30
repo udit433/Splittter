@@ -3,19 +3,17 @@ import { Fragment, useCallback, useState } from 'react';
 import { Alert, Linking, PermissionsAndroid, StyleSheet, Text, View } from 'react-native';
 import BankSms from '../../modules/bank-sms';
 import { dismissSms, heldSms, listPayments, trustSender, type HeldSms, type StoredPayment } from '../data/payments';
+import { listSpendCategories } from '../data/spendCategories';
 import { spendCategoryName } from '../finance/spendCategories';
 import { syncPayments } from '../data/sync';
 import { useDb } from '../data/useDb';
 import { rupees } from '../summary/money';
 import { Avatar, Badge, Button, Card, Empty, List, Row, Screen, SectionLabel, TextLink } from '../ui/components';
+import { payeeLabel, SOURCE } from '../ui/paymentLabels';
 import { color, space, type } from '../ui/theme';
 
 const SMS = PermissionsAndroid.PERMISSIONS.RECEIVE_SMS;
-const SOURCE: Record<string, string> = { ICICI_CC: 'ICICI card', ICICI_UPI: 'ICICI UPI', SBI_UPI: 'SBI UPI', OTHER: 'Bank', MANUAL: 'Added by you' };
-
-// "instamart" → "Instamart"; an unknown payee as the bank wrote it, "AMAZON PAY" → "Amazon Pay".
-const titleCase = (s: string) => s.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
-const payee = (p: StoredPayment) => titleCase(p.merchant ?? p.merchantRaw);
+const payee = payeeLabel;
 const STATUS = { new: { label: 'To split', tone: 'warn' }, split: { label: 'Split', tone: 'good' }, ignored: { label: 'Only mine', tone: 'neutral' } } as const;
 const time = (p: StoredPayment) =>
   p.timeKnown ? ` · ${new Date(p.receivedAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}` : '';
@@ -46,10 +44,12 @@ export default function Payments() {
   const [allowed, setAllowed] = useState<boolean | null>(null);
   const [payments, setPayments] = useState(() => listPayments(db));
   const [held, setHeld] = useState<HeldSms[]>([]);
+  const [cats, setCats] = useState(() => listSpendCategories(db));
 
   const refresh = useCallback(() => {
     syncPayments(db);
     setPayments(listPayments(db));
+    setCats(listSpendCategories(db)); // one may have been added on a payment
     setHeld(heldSms(db, BankSms.getMessages()));
   }, [db]);
 
@@ -130,7 +130,7 @@ export default function Payments() {
               <Row
                 key={p.id}
                 title={payee(p)}
-                subtitle={`${p.category ? spendCategoryName(p.category) : 'Pick a category'} · ${SOURCE[p.source]}${time(p)}`}
+                subtitle={`${p.category ? spendCategoryName(p.category, cats) : 'Pick a category'} · ${SOURCE[p.source]}${time(p)}`}
                 left={<Avatar name={payee(p)} />}
                 right={
                   <View style={styles.right}>

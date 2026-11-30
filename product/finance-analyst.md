@@ -112,3 +112,13 @@
   Picking one for a payee **saves it** (payee name / UPI id → category) and is used automatically next time.
 - Review screen: category dropdown + the split (optional). "Only mine" = full amount is my spend.
 - Next after this: **Rapido** capture (driver name + fare tolerance), then the weekly/monthly analysis screens.
+
+## Statement import, weekly (2026-12-01)
+- The statement is shared about once a week. Its rows from the last 8 days come in "to split"; older ones as "only mine".
+- Captured carts/order pages are kept 8 days (was: last 100 per app), so a week-old statement payment still finds its cart.
+- On the phone, PdfBox orders text by position: a row's amounts can sit mid-description. The parser takes the one
+  amount pair anywhere in the row; payee = the part after `UPI/DR/<ref>/` (nothing after it required).
+- Importing again fixes the payee of rows read badly before (by reference, or by date+amount+balance when the
+  reference was missed); the owner's category stays. The result screen lists where every debit went.
+- Payee rename: per payee (UPI id, else bank name), applies to all their payments; empty = back to the bank name.
+- Own spending categories: "+ New category" in the category dropdown; they count as spending.

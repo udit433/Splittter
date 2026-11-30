@@ -22,6 +22,7 @@ export type StoredPayment = Omit<Payment, 'source'> & {
   categorySet: boolean; // picked by the owner
   vpa: string | null;
   timeKnown: boolean; // false = from a statement: date only
+  payeeName: string | null; // the owner's name for this payee (setPayeeName)
 };
 export type Share = { personId: number | null; name: string; amount: number };
 export type Split = { groupName: string | null; items: ExtractedItem[]; shares: Share[]; settled: boolean };
@@ -49,7 +50,10 @@ type PaymentRow = {
   time_known: number;
 };
 
-const toStored = (r: PaymentRow): StoredPayment => ({
+const payeeNames = (db: Db) => new Map(db.all<{ key: string; name: string }>('SELECT key, name FROM payee_names').map((r) => [r.key, r.name]));
+
+const toStored = (r: PaymentRow, names: ReadonlyMap<string, string>): StoredPayment => ({
+  payeeName: names.get(payeeKey({ merchantRaw: r.merchant_raw, vpa: r.vpa })) ?? null,
   id: r.id,
   receivedAt: r.received_at,
   source: r.source,
@@ -69,7 +73,9 @@ const toStored = (r: PaymentRow): StoredPayment => ({
 /** The owner's saved category per payee (payee_categories). */
 const learned = (db: Db) => (key: string) =>
   db.all<{ category: string }>('SELECT category FROM payee_categories WHERE key = ?', [key])[0]?.category ?? null;
-const RECENT_MS = 7 * 86_400_000; // statement rows newer than this are offered for splitting
+// Statement rows newer than this are offered for splitting: a week (statements come weekly) plus a day, as a row
+// has only a date. Captured carts are kept as long (ScreenDumpService KEEP_MS), so they can still be matched.
+const RECENT_MS = 8 * 86_400_000;
 const NOT_SPEND = new Set(SPEND_CATEGORIES.filter((c) => !c.spend).map((c) => c.id));
 const paise = (n: number) => Math.round(n * 100);
 
@@ -140,22 +146,51 @@ export function setPaymentCategory(db: Db, id: string, category: string, now: nu
   });
 }
 
+/** Where each debit of a statement went: added, matched to an SMS / hand-added one, fixed, or older than 6 months. */
+export type StatementImport = { debits: number; added: number; matched: number; updated: number; tooOld: number; notSpending: number };
+
 /**
  * Adds the debits of an SBI statement from the last 6 months. A row already known (same reference, or an SMS /
  * hand-added SBI payment with the same day and amount) is matched instead of added. Safe to import again.
  * Older rows come in as "only mine"; the last 7 days as to split; investments and own transfers never.
+ * A row imported before gets its payee brought up to date (an earlier import may have read it badly).
  */
-export function importStatement(db: Db, s: SbiStatement, now: number): { added: number; matched: number } {
-  let added = 0;
-  let matched = 0;
+export function importStatement(db: Db, s: SbiStatement, now: number): StatementImport {
+  const out: StatementImport = { debits: 0, added: 0, matched: 0, updated: 0, tooOld: 0, notSpending: 0 };
+  const notSpend = (category: string | null) => category !== null && NOT_SPEND.has(category);
   db.transaction(() => {
     for (const r of s.rows) {
       if (r.kind !== 'debit') continue;
+      out.debits++;
       const [y, m, d] = r.date.split('-').map(Number);
       const paidAt = new Date(y, m - 1, d, 12).getTime(); // time of day unknown
-      if (paidAt < now - KEEP_MS) continue;
-      const id = r.ref ? `sbi-${r.ref}` : `sbi-${r.date}-${r.amount}-${r.balance}`;
-      if (db.all('SELECT 1 FROM payments WHERE id = ?', [id]).length) continue;
+      if (paidAt < now - KEEP_MS) {
+        out.tooOld++;
+        continue;
+      }
+      const loose = `sbi-${r.date}-${r.amount}-${r.balance}`; // id of a row read without its reference
+      const id = r.ref ? `sbi-${r.ref}` : loose;
+      const guess = r.selfTransfer ? 'self-transfer' : categorize({ merchantRaw: r.payee, vpa: r.vpa }, learned(db));
+      const merchant = identifyMerchant(`${r.payee} ${r.vpa ?? ''}`);
+
+      const before = db.all<PaymentRow>('SELECT * FROM payments WHERE id IN (?, ?)', [id, loose])[0];
+      if (before) {
+        if (before.merchant_raw === r.payee && before.vpa === r.vpa && before.ref === r.ref) continue;
+        const category = before.category_set ? before.category : (guess ?? before.category); // the owner's pick stays
+        const status = before.status === 'new' && notSpend(category) ? 'ignored' : before.status;
+        db.run('UPDATE payments SET merchant_raw = ?, merchant = ?, vpa = ?, ref = ?, category = ?, status = ? WHERE id = ?', [
+          r.payee,
+          merchant,
+          r.vpa,
+          r.ref,
+          category,
+          status,
+          before.id,
+        ]);
+        out.updated++;
+        if (notSpend(category)) out.notSpending++;
+        continue;
+      }
       const known =
         (r.ref && db.all<{ id: string }>('SELECT id FROM payments WHERE ref = ?', [r.ref])[0]) ||
         db.all<{ id: string }>(
@@ -164,21 +199,20 @@ export function importStatement(db: Db, s: SbiStatement, now: number): { added: 
         )[0];
       if (known) {
         db.run('UPDATE payments SET ref = COALESCE(ref, ?), vpa = COALESCE(vpa, ?) WHERE id = ?', [r.ref, r.vpa, known.id]);
-        matched++;
+        out.matched++;
         continue;
       }
-      const payee = { merchantRaw: r.payee, vpa: r.vpa };
-      const category = r.selfTransfer ? 'self-transfer' : categorize(payee, learned(db));
-      const status: PaymentStatus = (category && NOT_SPEND.has(category)) || paidAt < now - RECENT_MS ? 'ignored' : 'new';
+      const status: PaymentStatus = notSpend(guess) || paidAt < now - RECENT_MS ? 'ignored' : 'new';
       db.run(
         `INSERT INTO payments (id, received_at, source, amount, date, merchant_raw, merchant, status, category, ref, vpa, time_known)
          VALUES (?, ?, 'SBI_UPI', ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
-        [id, paidAt, r.amount, r.date, r.payee, identifyMerchant(`${r.payee} ${r.vpa ?? ''}`), status, category, r.ref, r.vpa]
+        [id, paidAt, r.amount, r.date, r.payee, merchant, status, guess, r.ref, r.vpa]
       );
-      added++;
+      out.added++;
+      if (notSpend(guess)) out.notSpending++;
     }
   });
-  return { added, matched };
+  return out;
 }
 
 /** "22:44" (or "9.30") today or yesterday → time in ms; null if not a time or in the future. */
@@ -219,12 +253,33 @@ export function dismissSms(db: Db, id: string) {
 }
 
 export function listPayments(db: Db): StoredPayment[] {
-  return db.all<PaymentRow>('SELECT * FROM payments ORDER BY received_at DESC').map(toStored);
+  const names = payeeNames(db);
+  return db.all<PaymentRow>('SELECT * FROM payments ORDER BY received_at DESC').map((r) => toStored(r, names));
+}
+
+/** The owner's own name for this payment's payee, used for all their payments; empty = back to the bank's name. */
+export function setPayeeName(db: Db, id: string, name: string, now: number) {
+  const p = getPayment(db, id);
+  if (!p) throw new Error('Payment not found');
+  const clean = name.trim().replace(/\s+/g, ' ');
+  if (!clean) return db.run('DELETE FROM payee_names WHERE key = ?', [payeeKey(p)]);
+  db.run(
+    'INSERT INTO payee_names (key, name, saved_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET name = excluded.name, saved_at = excluded.saved_at',
+    [payeeKey(p), clean, now]
+  );
+}
+
+const ME = 1; // the first person, "Me" (src/data/db.ts)
+
+/** My amount per split payment (split_shares for "Me"); a split without me isn't in it. */
+export function myShares(db: Db): Map<string, number> {
+  const rows = db.all<{ payment_id: string; amount: number }>('SELECT payment_id, amount FROM split_shares WHERE person_id = ?', [ME]);
+  return new Map(rows.map((r) => [r.payment_id, r.amount]));
 }
 
 export function getPayment(db: Db, id: string): StoredPayment | null {
   const row = db.all<PaymentRow>('SELECT * FROM payments WHERE id = ?', [id])[0];
-  return row ? toStored(row) : null;
+  return row ? toStored(row, payeeNames(db)) : null;
 }
 
 /** Items read for this payment, kept so the LLM isn't asked again when the review screen reopens. */

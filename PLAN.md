@@ -171,8 +171,8 @@ tag items → review screen → save to history.
 |---|---|---|
 | Navigation (Expo Router, `src/app/`) + on-device SQLite (`src/data/`, migrations via `PRAGMA user_version`) | ✅ | ✅ unit tests (same SQL on Node's SQLite) · ✅ on phone |
 | Item categories (`src/items/categories.ts`, ~30 in sections, edit in code): each item gets ONE category = what it is (tiramisu → desserts, not eggs + dairy). Open Food Facts' taxonomy checked — far too fine-grained | ✅ | ✅ unit tests |
-| People: name + categories they don't have; seeded Me, Aryan (everything), Avantika (Meat & fish section), Swati (milk, eggs) | ✅ | ✅ unit tests |
-| Groups: name + ticked members (copy of a Splitwise group); seeded Padma House (all four) | ✅ | ✅ unit tests |
+| People: name + categories they don't have; seeded Me, Amit (everything), Anita (Meat & fish section), Sonal (milk, eggs) | ✅ | ✅ unit tests |
+| Groups: name + ticked members (copy of a Splitwise group); seeded Pine House (all four) | ✅ | ✅ unit tests |
 | Items screen: owner's item → category corrections; override the model and are sent to it as examples | ✅ | ✅ unit tests |
 | Split (`src/split/splitBill.ts`): item → people who have its category; fees/discounts pro rata; paise-exact | ✅ | ✅ unit tests |
 | Extractor picks a category per item; retries a busy model (503) before falling back; 429 → next model | ✅ | ✅ unit tests · ✅ live run 14 screens |

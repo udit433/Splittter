@@ -32,15 +32,15 @@ beforeEach(() => {
 });
 
 describe('first run', () => {
-  it('starts with the flat and the Padma House group', () => {
+  it('starts with the flat and the Pine House group', () => {
     expect(listPeople(db)).toEqual([
-      { id: 2, name: 'Aryan', avoids: [] },
-      { id: 3, name: 'Avantika', avoids: ['chicken', 'mutton', 'fish', 'pork', 'beef', 'other-meat'] },
+      { id: 2, name: 'Amit', avoids: [] },
+      { id: 3, name: 'Anita', avoids: ['chicken', 'mutton', 'fish', 'pork', 'beef', 'other-meat'] },
       { id: 1, name: 'Me', avoids: [] },
-      { id: 4, name: 'Swati', avoids: ['milk', 'eggs'] },
+      { id: 4, name: 'Sonal', avoids: ['milk', 'eggs'] },
     ]);
     expect(listKnownItems(db)).toEqual([]);
-    expect(listGroups(db)).toEqual([{ id: 1, name: 'Padma House', memberIds: [1, 2, 3, 4] }]);
+    expect(listGroups(db)).toEqual([{ id: 1, name: 'Pine House', memberIds: [1, 2, 3, 4] }]);
   });
 
   it('migrating again changes nothing', () => {
@@ -60,7 +60,7 @@ describe('people', () => {
 
   it('rejects an empty or duplicate name', () => {
     expect(() => savePerson(db, { name: ' ', avoids: [] })).toThrow(/name/i);
-    expect(() => savePerson(db, { name: 'aryan', avoids: [] })).toThrow(/already/i);
+    expect(() => savePerson(db, { name: 'amit', avoids: [] })).toThrow(/already/i);
   });
 
   it('removing a person removes them from groups', () => {
@@ -79,12 +79,12 @@ describe('groups', () => {
 
   it('needs a unique name and at least two people', () => {
     expect(() => saveGroup(db, { name: '', memberIds: [1, 2] })).toThrow(/name/i);
-    expect(() => saveGroup(db, { name: 'padma house', memberIds: [1, 2] })).toThrow(/already/i);
+    expect(() => saveGroup(db, { name: 'pine house', memberIds: [1, 2] })).toThrow(/already/i);
     expect(() => saveGroup(db, { name: 'Solo', memberIds: [1] })).toThrow(/two/i);
   });
 
   it('a failed edit leaves the group as it was', () => {
-    expect(() => saveGroup(db, { id: 1, name: 'Padma House', memberIds: [1, 99] })).toThrow();
+    expect(() => saveGroup(db, { id: 1, name: 'Pine House', memberIds: [1, 99] })).toThrow();
     expect(listGroups(db)[0].memberIds).toEqual([1, 2, 3, 4]);
   });
 
@@ -164,7 +164,7 @@ describe('categories added in the app', () => {
 
   it('people and items can use it, and it survives reading back', () => {
     const id = saveCategory(db, { name: 'Pet food', section: 'Pets' });
-    savePerson(db, { id: 4, name: 'Swati', avoids: ['milk', 'eggs', id] });
+    savePerson(db, { id: 4, name: 'Sonal', avoids: ['milk', 'eggs', id] });
     expect(listPeople(db).find((p) => p.id === 4)?.avoids).toEqual(['milk', 'eggs', id]);
     saveKnownItem(db, { name: 'Pedigree', category: id });
     expect(listKnownItems(db)[0].category).toBe(id);
@@ -172,7 +172,7 @@ describe('categories added in the app', () => {
 
   it('removing it takes it off people and drops items saved under it', () => {
     const id = saveCategory(db, { name: 'Pet food', section: 'Pets' });
-    savePerson(db, { id: 4, name: 'Swati', avoids: ['milk', id, 'eggs'] });
+    savePerson(db, { id: 4, name: 'Sonal', avoids: ['milk', id, 'eggs'] });
     saveKnownItem(db, { name: 'Pedigree', category: id });
     saveKnownItem(db, { name: 'Tiramisu', category: 'desserts' });
     deleteCategory(db, id);

@@ -8,20 +8,22 @@ import { Checkbox } from '../components/Checkbox';
 import { listCategories } from '../data/categories';
 import { listGroups } from '../data/groups';
 import { listKnownItems, saveKnownItem } from '../data/knownItems';
-import { getPayment, getSplit, ignorePayment, saveDraft, saveSplit, setPaymentCategory, type Draft } from '../data/payments';
+import { getPayment, getSplit, ignorePayment, saveDraft, saveSplit, setPayeeName, setPaymentCategory, type Draft } from '../data/payments';
+import { addSpendCategory, listSpendCategories } from '../data/spendCategories';
 import { listPeople } from '../data/people';
 import { syncPayments } from '../data/sync';
 import { useDb } from '../data/useDb';
 import { checkExtraction, type ExtractedItem } from '../extract/extractItems';
 import { makeExtractor } from '../extract/gemini';
-import { SPEND_CATEGORIES, spendCategoryName } from '../finance/spendCategories';
+import { spendCategoryName } from '../finance/spendCategories';
 import { categoryName, sections } from '../items/categories';
 import { amountIssue } from '../match/findCart';
 import { needsCartRead, readCart } from '../match/readCart';
 import { splitBill } from '../split/splitBill';
-import { shortDate, titleCase } from '../summary/formatSummary';
+import { shortDate } from '../summary/formatSummary';
 import { rupees } from '../summary/money';
-import { Badge, Button, Card, Chip, Chips, List, Row, Screen, SectionLabel, TextLink } from '../ui/components';
+import { Badge, Button, Card, Chip, Chips, Field, List, Row, Screen, SectionLabel, TextLink } from '../ui/components';
+import { payeeLabel } from '../ui/paymentLabels';
 import { color, space, type } from '../ui/theme';
 
 const NO_KEY = 'Add your free Gemini key in Settings to read items.';
@@ -43,6 +45,10 @@ export default function Review() {
   const [busy, setBusy] = useState<string | null>(null);
   const [spend, setSpend] = useState<string | null>(payment?.category ?? null);
   const [spendOpen, setSpendOpen] = useState(!payment?.category);
+  const [spendCats, setSpendCats] = useState(() => listSpendCategories(db));
+  const [newCat, setNewCat] = useState<string | null>(null); // typing a new category's name
+  const [shownPayee, setShownPayee] = useState(() => (payment ? payeeLabel(payment) : ''));
+  const [renaming, setRenaming] = useState<string | null>(null); // typing a new payee name
   const [editing, setEditing] = useState<number | null>(null);
   const [groupName, setGroupName] = useState<string | null>(saved ? saved.groupName : (groups[0]?.name ?? null));
   const [selected, setSelected] = useState<number[]>(() =>
@@ -142,6 +148,22 @@ export default function Review() {
     setSpend(category);
     setSpendOpen(false);
   };
+  const addCategory = () => {
+    try {
+      const added = addSpendCategory(db, newCat ?? '', now());
+      setSpendCats(listSpendCategories(db));
+      setNewCat(null);
+      pickSpend(added);
+    } catch (e) {
+      Alert.alert((e as Error).message);
+    }
+  };
+  // For every payment from this payee (same UPI id, or same bank name); empty = back to the bank's name.
+  const saveName = () => {
+    setPayeeName(db, id, renaming ?? '', now());
+    setShownPayee(payeeLabel(getPayment(db, id)!));
+    setRenaming(null);
+  };
   const toggle = (pid: number) => setSelected((s) => (s.includes(pid) ? s.filter((x) => x !== pid) : [...s, pid]));
   const pickGroup = (name: string | null) => {
     setGroupName(name);
@@ -149,7 +171,7 @@ export default function Review() {
     if (g) setSelected(g.memberIds);
   };
 
-  const payee = titleCase(payment.merchant ?? payment.merchantRaw);
+  const bankName = payment.vpa ? `${payment.merchantRaw} (${payment.vpa})` : payment.merchantRaw;
   const when = payment.timeKnown
     ? `${shortDate(payment.receivedAt)}, ${new Date(payment.receivedAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}`
     : `${shortDate(payment.receivedAt)} (from the statement)`;
@@ -160,7 +182,7 @@ export default function Review() {
       <Stack.Screen options={{ title: 'Split payment' }} />
       <Card>
         <View style={styles.top}>
-          <Text style={type.heading}>{payee}</Text>
+          <Text style={[type.heading, styles.grow]}>{shownPayee}</Text>
           <Badge
             label={locked ? 'Settled' : payment.status === 'split' ? 'Split' : payment.status === 'ignored' ? 'Only mine' : 'To split'}
             tone={payment.status === 'split' ? 'good' : payment.status === 'ignored' ? 'neutral' : 'warn'}
@@ -168,12 +190,30 @@ export default function Review() {
         </View>
         <Text style={styles.amount}>{rupees(payment.amount)}</Text>
         <Text style={type.small}>{when}</Text>
+        {renaming === null ? (
+          <TextLink title="Rename payee" onPress={() => setRenaming(payment.payeeName ?? shownPayee)} />
+        ) : (
+          <>
+            <Field label="Payee name" value={renaming} onChangeText={setRenaming} autoFocus />
+            <Text style={type.small}>
+              Used for every payment to {bankName}. Leave it empty to go back to the bank&apos;s name.
+            </Text>
+            <View style={styles.buttons}>
+              <View style={styles.grow}>
+                <Button title="Save name" onPress={saveName} />
+              </View>
+              <View style={styles.grow}>
+                <Button title="Cancel" variant="secondary" onPress={() => setRenaming(null)} />
+              </View>
+            </View>
+          </>
+        )}
       </Card>
 
       <SectionLabel>Category</SectionLabel>
       <List>
         <Row
-          title={spend ? spendCategoryName(spend) : 'Pick a category'}
+          title={spend ? spendCategoryName(spend, spendCats) : 'Pick a category'}
           subtitle={spendOpen ? 'Remembered for this payee' : undefined}
           right={<Text style={styles.price}>{spendOpen ? '▴' : '▾'}</Text>}
           onPress={() => setSpendOpen(!spendOpen)}
@@ -182,10 +222,24 @@ export default function Review() {
       {spendOpen && (
         <Card>
           <Chips>
-            {SPEND_CATEGORIES.map((c) => (
+            {spendCats.map((c) => (
               <Chip key={c.id} label={c.name} selected={spend === c.id} onPress={() => pickSpend(c.id)} />
             ))}
+            {newCat === null && <Chip label="+ New category" selected={false} onPress={() => setNewCat('')} />}
           </Chips>
+          {newCat !== null && (
+            <>
+              <Field label="New category" value={newCat} onChangeText={setNewCat} placeholder="e.g. Gym" autoFocus />
+              <View style={styles.buttons}>
+                <View style={styles.grow}>
+                  <Button title="Add and pick" onPress={addCategory} disabled={!newCat.trim()} />
+                </View>
+                <View style={styles.grow}>
+                  <Button title="Cancel" variant="secondary" onPress={() => setNewCat(null)} />
+                </View>
+              </View>
+            </>
+          )}
         </Card>
       )}
 

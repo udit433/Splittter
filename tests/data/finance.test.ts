@@ -1,5 +1,20 @@
 import { migrate, type Db } from '../../src/data/db';
-import { addPayment, dismissSms, getPayment, heldSms, importPayments, importStatement, listPayments, setPaymentCategory, trustSender } from '../../src/data/payments';
+import {
+  addPayment,
+  dismissSms,
+  getPayment,
+  heldSms,
+  importPayments,
+  importStatement,
+  listPayments,
+  myShares,
+  saveSplit,
+  setPayeeName,
+  setPaymentCategory,
+  trustSender,
+} from '../../src/data/payments';
+import { addSpendCategory, listSpendCategories } from '../../src/data/spendCategories';
+import { spendCategoryName } from '../../src/finance/spendCategories';
 import type { SbiStatement, StatementRow } from '../../src/statement/parseSbiStatement';
 import { testDb } from './testDb';
 
@@ -23,7 +38,7 @@ const row = (r: Partial<StatementRow>): StatementRow => ({
   description: '',
   ...r,
 });
-const statement = (rows: StatementRow[]): SbiStatement => ({ holder: 'RAVI KUMAR', account: '456', rows });
+const statement = (rows: StatementRow[]): SbiStatement => ({ holder: 'RAVI KUMAR', account: '456', rows, unread: 0 });
 
 let db: Db;
 beforeEach(() => {
@@ -69,7 +84,7 @@ describe('importing an SBI statement', () => {
       ]),
       NOW
     );
-    expect(r).toEqual({ added: 2, matched: 0 });
+    expect(r).toEqual({ debits: 3, added: 2, matched: 0, updated: 0, tooOld: 1, notSpending: 1 });
     const zomato = getPayment(db, 'sbi-1')!;
     expect(zomato).toMatchObject({ source: 'SBI_UPI', amount: 250.5, date: '2026-11-29', merchantRaw: 'ZOMATO', merchant: 'zomato' });
     expect(zomato).toMatchObject({ category: 'food', ref: '1', vpa: 'payzomato@', timeKnown: false });
@@ -79,15 +94,45 @@ describe('importing an SBI statement', () => {
   it('is safe to import again (same rows are not added twice)', () => {
     const s = statement([row({ ref: '1' }), row({ ref: null, payee: 'X', amount: 5, balance: 7 })]);
     importStatement(db, s, NOW);
-    expect(importStatement(db, s, NOW)).toEqual({ added: 0, matched: 0 });
+    expect(importStatement(db, s, NOW)).toEqual({ debits: 2, added: 0, matched: 0, updated: 0, tooOld: 0, notSpending: 0 });
     expect(listPayments(db)).toHaveLength(2);
+  });
+
+  it('fixes the payee of rows imported before (same reference, or the same row read without one), without adding them again', () => {
+    importStatement(
+      db,
+      statement([
+        row({ ref: '1', payee: 'UPI/DR/1/SHOPKEEP/PUNB/s', vpa: null }),
+        row({ ref: null, payee: 'UPI/DR/222222222222/ZOMATO', vpa: null, amount: 300, balance: 700 }),
+      ]),
+      NOW
+    );
+    const r = importStatement(
+      db,
+      statement([
+        row({ ref: '1', payee: 'SHOPKEEP', vpa: 'shopkeeper' }),
+        row({ ref: '222222222222', payee: 'ZOMATO', vpa: 'payzomato@', amount: 300, balance: 700 }),
+      ]),
+      NOW
+    );
+    expect(r).toMatchObject({ added: 0, matched: 0, updated: 2 });
+    expect(listPayments(db)).toHaveLength(2);
+    expect(getPayment(db, 'sbi-1')).toMatchObject({ merchantRaw: 'SHOPKEEP', vpa: 'shopkeeper' });
+    expect(getPayment(db, 'sbi-2026-11-29-300-700')).toMatchObject({ merchantRaw: 'ZOMATO', merchant: 'zomato', ref: '222222222222', vpa: 'payzomato@', category: 'food' });
+  });
+
+  it("keeps the owner's category when fixing a payee", () => {
+    importStatement(db, statement([row({ ref: '1', payee: 'JUNK' })]), NOW);
+    setPaymentCategory(db, 'sbi-1', 'rent', NOW);
+    importStatement(db, statement([row({ ref: '1', payee: 'ZOMATO', vpa: 'payzomato@' })]), NOW);
+    expect(getPayment(db, 'sbi-1')).toMatchObject({ merchantRaw: 'ZOMATO', category: 'rent' });
   });
 
   it('matches a payment already known from SMS (same reference) or added by hand (same day and amount)', () => {
     importPayments(db, [{ id: 'sms', receivedAt: NOW - DAY, sender: 'VM-SBIINB-T', body: 'Dear UPI user A/C X1234 debited by 100.00 on date 29Nov26 trf to SOMEONE Refno 111111111111 -SBI' }], NOW);
     const manual = addPayment(db, { amount: 74, merchant: null, payee: 'Chai shop', paidAt: new Date(2026, 10, 29, 18).getTime() }, NOW);
     const r = importStatement(db, statement([row({}), row({ ref: '222222222222', payee: 'Tea stal', vpa: 'q111222333', amount: 74 })]), NOW);
-    expect(r).toEqual({ added: 0, matched: 2 });
+    expect(r).toMatchObject({ added: 0, matched: 2 });
     expect(getPayment(db, manual)).toMatchObject({ ref: '222222222222', vpa: 'q111222333', merchantRaw: 'Chai shop' });
   });
 
@@ -102,6 +147,11 @@ describe('importing an SBI statement', () => {
       NOW
     );
     expect(['sbi-1', 'sbi-2', 'sbi-3'].map((id) => getPayment(db, id)?.status)).toEqual(['new', 'ignored', 'ignored']);
+  });
+
+  it('keeps a whole week to split when the statement is imported weekly (a payment 7 days back, imported in the evening)', () => {
+    importStatement(db, statement([row({ ref: '1', date: '2026-11-23' }), row({ ref: '2', date: '2026-11-21' })]), NOW); // NOW: 30 Nov, 9 PM
+    expect(['sbi-1', 'sbi-2'].map((id) => getPayment(db, id)?.status)).toEqual(['new', 'ignored']);
   });
 });
 
@@ -128,5 +178,53 @@ describe('SMS from senders that are not a verified bank header', () => {
   it('can be dismissed as not a payment', () => {
     dismissSms(db, 'f');
     expect(heldSms(db, [fake])).toEqual([]);
+  });
+});
+
+describe('my shares of split payments (for spending)', () => {
+  it('gives my amount per split payment; none when I was not in the split', () => {
+    importPayments(db, [icici('a', 'BLINKIT', 300), icici('b', 'ZEPTO', 200, '888888888888')], NOW);
+    saveSplit(db, { paymentId: 'a', groupName: null, items: [], shares: [{ personId: 1, name: 'Me', amount: 120 }, { personId: 2, name: 'Amit', amount: 180 }] }, NOW);
+    saveSplit(db, { paymentId: 'b', groupName: null, items: [], shares: [{ personId: 2, name: 'Amit', amount: 200 }] }, NOW);
+    expect(myShares(db)).toEqual(new Map([['a', 120]]));
+  });
+});
+
+describe('renaming a payee', () => {
+  it('names every payment from that payee (same UPI id), and an empty name goes back to the bank name', () => {
+    importStatement(
+      db,
+      statement([
+        row({ ref: '1', payee: 'RAMESHWA', vpa: 'rameshwar' }),
+        row({ ref: '2', payee: 'RAMESHWA', vpa: 'rameshwar', balance: 900 }),
+        row({ ref: '3', payee: 'OTHER', vpa: 'other@ok', balance: 800 }),
+      ]),
+      NOW
+    );
+    setPayeeName(db, 'sbi-1', '  Rameshwar Dairy ', NOW);
+    expect(['sbi-1', 'sbi-2', 'sbi-3'].map((id) => getPayment(db, id)?.payeeName)).toEqual(['Rameshwar Dairy', 'Rameshwar Dairy', null]);
+    expect(listPayments(db).find((p) => p.id === 'sbi-2')?.payeeName).toBe('Rameshwar Dairy');
+    setPayeeName(db, 'sbi-2', ' ', NOW);
+    expect(getPayment(db, 'sbi-1')?.payeeName).toBeNull();
+  });
+});
+
+describe('my own spending categories', () => {
+  it('adds one after the everyday ones (before investments); names must be new', () => {
+    const id = addSpendCategory(db, '  Gym ', NOW);
+    const all = listSpendCategories(db);
+    expect(all.find((c) => c.id === id)).toEqual({ id, name: 'Gym', spend: true });
+    expect(all.slice(-3).map((c) => c.name)).toEqual(['Gym', 'Investments', 'Own accounts']);
+    expect(spendCategoryName(id, all)).toBe('Gym');
+    expect(() => addSpendCategory(db, 'gym', NOW)).toThrow('You already have "Gym"');
+    expect(() => addSpendCategory(db, 'groceries', NOW)).toThrow('You already have "Groceries"');
+    expect(() => addSpendCategory(db, ' ', NOW)).toThrow('Enter a name');
+  });
+
+  it('can be picked for a payment, and is remembered for the payee', () => {
+    const gym = addSpendCategory(db, 'Gym', NOW);
+    importStatement(db, statement([row({ ref: '1', payee: 'FITPLACE', vpa: 'fit@ok' }), row({ ref: '2', payee: 'FITPLACE', vpa: 'fit@ok', balance: 900 })]), NOW);
+    setPaymentCategory(db, 'sbi-1', gym, NOW);
+    expect(getPayment(db, 'sbi-2')?.category).toBe(gym);
   });
 });

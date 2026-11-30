@@ -54,16 +54,16 @@ describe('describeCategories', () => {
 });
 
 describe('canHave', () => {
-  const swati = { avoids: ['milk', 'eggs'] };
+  const sonal = { avoids: ['milk', 'eggs'] };
 
   it('goes by the item category, not its ingredients', () => {
-    expect(canHave(swati, 'desserts')).toBe(true); // tiramisu
-    expect(canHave(swati, 'chicken')).toBe(true);
-    expect(canHave(swati, 'milk')).toBe(false);
-    expect(canHave(swati, 'eggs')).toBe(false);
+    expect(canHave(sonal, 'desserts')).toBe(true); // tiramisu
+    expect(canHave(sonal, 'chicken')).toBe(true);
+    expect(canHave(sonal, 'milk')).toBe(false);
+    expect(canHave(sonal, 'eggs')).toBe(false);
   });
 
   it('shares uncategorised items with everyone', () => {
-    expect(canHave(swati, null)).toBe(true);
+    expect(canHave(sonal, null)).toBe(true);
   });
 });

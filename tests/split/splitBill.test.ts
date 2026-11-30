@@ -2,10 +2,10 @@ import { splitBill } from '../../src/split/splitBill';
 
 const MEAT = ['chicken', 'mutton', 'fish', 'pork', 'beef', 'other-meat'];
 const me = { id: 1, avoids: [] };
-const aryan = { id: 2, avoids: [] };
-const avantika = { id: 3, avoids: MEAT };
-const swati = { id: 4, avoids: ['milk', 'eggs'] };
-const flat = [me, aryan, avantika, swati];
+const amit = { id: 2, avoids: [] };
+const anita = { id: 3, avoids: MEAT };
+const sonal = { id: 4, avoids: ['milk', 'eggs'] };
+const flat = [me, amit, anita, sonal];
 
 const amounts = (r: ReturnType<typeof splitBill>) => Object.fromEntries(r.shares.map((s) => [s.personId, s.amount]));
 
@@ -13,8 +13,8 @@ describe('splitBill', () => {
   it('splits each item among the people who have its category', () => {
     const r = splitBill(
       [
-        { name: 'Chicken biryani', price: 300, category: 'chicken' }, // me, aryan, swati
-        { name: 'Amul Taaza milk', price: 210, category: 'milk' }, // me, aryan, avantika
+        { name: 'Chicken biryani', price: 300, category: 'chicken' }, // me, amit, sonal
+        { name: 'Amul Taaza milk', price: 210, category: 'milk' }, // me, amit, anita
         { name: 'Bread', price: 40, category: 'bread' }, // everyone
       ],
       550,
@@ -38,17 +38,17 @@ describe('splitBill', () => {
 
   it('spreads fees and discounts in proportion to item shares', () => {
     const items = [
-      { name: 'Chicken', price: 300, category: 'chicken' }, // me, swati: 150 each
-      { name: 'Milk', price: 100, category: 'milk' }, // me, avantika: 50 each
+      { name: 'Chicken', price: 300, category: 'chicken' }, // me, sonal: 150 each
+      { name: 'Milk', price: 100, category: 'milk' }, // me, anita: 50 each
     ];
     // ₹40 of fees on ₹400 of items = +10% each
-    expect(amounts(splitBill(items, 440, [me, avantika, swati]))).toEqual({ 1: 220, 3: 55, 4: 165 });
+    expect(amounts(splitBill(items, 440, [me, anita, sonal]))).toEqual({ 1: 220, 3: 55, 4: 165 });
     // ₹40 discount = -10% each
-    expect(amounts(splitBill(items, 360, [me, avantika, swati]))).toEqual({ 1: 180, 3: 45, 4: 135 });
+    expect(amounts(splitBill(items, 360, [me, anita, sonal]))).toEqual({ 1: 180, 3: 45, 4: 135 });
   });
 
   it('rounds to paise and still adds up to the total exactly', () => {
-    const r = splitBill([{ name: 'Pizza', price: 100, category: 'veg-meal' }], 100, [me, aryan, avantika]);
+    const r = splitBill([{ name: 'Pizza', price: 100, category: 'veg-meal' }], 100, [me, amit, anita]);
     const paise = r.shares.map((s) => Math.round(s.amount * 100));
     expect(paise.reduce((a, b) => a + b, 0)).toBe(10000);
     expect(paise.sort()).toEqual([3333, 3333, 3334]);
@@ -56,13 +56,13 @@ describe('splitBill', () => {
 
   it('splits an item nobody in the group can have among everyone, and reports it', () => {
     const avoidsAll = { id: 5, avoids: ['chicken'] };
-    const r = splitBill([{ name: 'Chicken roll', price: 120, category: 'chicken' }], 120, [avantika, avoidsAll]);
+    const r = splitBill([{ name: 'Chicken roll', price: 120, category: 'chicken' }], 120, [anita, avoidsAll]);
     expect(amounts(r)).toEqual({ 3: 60, 5: 60 });
     expect(r.nobodyCanHave.map((i) => i.name)).toEqual(['Chicken roll']);
   });
 
   it('splits the total equally when there are no item prices', () => {
-    expect(amounts(splitBill([], 90, [me, aryan, swati]))).toEqual({ 1: 30, 2: 30, 4: 30 });
+    expect(amounts(splitBill([], 90, [me, amit, sonal]))).toEqual({ 1: 30, 2: 30, 4: 30 });
   });
 
   it('needs at least one person', () => {

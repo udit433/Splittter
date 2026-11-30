@@ -25,6 +25,7 @@ export default function Layout() {
       >
         <Stack.Screen name="index" options={{ headerShown: false }} />
         <Stack.Screen name="payments" options={{ title: 'Payments' }} />
+        <Stack.Screen name="spending" options={{ title: 'Spending' }} />
         <Stack.Screen name="review" options={{ title: 'Split payment' }} />
         <Stack.Screen name="add-payment" options={{ title: 'Add a payment' }} />
         <Stack.Screen name="import-statement" options={{ title: 'Import statement' }} />

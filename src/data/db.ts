@@ -18,9 +18,9 @@ export function fromExpo(db: SQLiteDatabase): Db {
   };
 }
 
-const VERSION = 4;
+const VERSION = 5;
 
-/** Creates/upgrades the schema (PRAGMA user_version tracks it). Version 1 seeds the flat; 2 adds categories; 3 payments and splits; 4 spending categories and statements. */
+/** Creates/upgrades the schema (PRAGMA user_version tracks it). Version 1 seeds the flat; 2 adds categories; 3 payments and splits; 4 spending categories and statements; 5 payee names and own categories. */
 export function migrate(db: Db) {
   db.exec('PRAGMA foreign_keys = ON'); // off by default and per connection
   const version = db.all<{ user_version: number }>('PRAGMA user_version')[0]?.user_version ?? 0;
@@ -49,10 +49,10 @@ export function migrate(db: Db) {
           PRIMARY KEY (group_id, person_id)
         );
         INSERT INTO people (id, name, avoids) VALUES
-          (1, 'Me', ''), (2, 'Aryan', ''),
-          (3, 'Avantika', 'chicken,mutton,fish,pork,beef,other-meat'),
-          (4, 'Swati', 'milk,eggs');
-        INSERT INTO groups (id, name) VALUES (1, 'Padma House');
+          (1, 'Me', ''), (2, 'Amit', ''),
+          (3, 'Anita', 'chicken,mutton,fish,pork,beef,other-meat'),
+          (4, 'Sonal', 'milk,eggs');
+        INSERT INTO groups (id, name) VALUES (1, 'Pine House');
         INSERT INTO group_members (group_id, person_id) VALUES (1, 1), (1, 2), (1, 3), (1, 4);
       `);
     }
@@ -118,6 +118,20 @@ export function migrate(db: Db) {
         );
         CREATE TABLE dismissed_sms (               -- held SMS the owner marked "not a payment"
           id TEXT PRIMARY KEY
+        );
+      `);
+    }
+    if (version < 5) {
+      db.exec(`
+        CREATE TABLE payee_names (                 -- the owner's name for a payee (src/finance/categorize.ts payeeKey)
+          key TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          saved_at INTEGER NOT NULL
+        );
+        CREATE TABLE spend_categories (            -- added by the owner; built-ins live in src/finance/spendCategories.ts
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+          added_at INTEGER NOT NULL
         );
       `);
     }

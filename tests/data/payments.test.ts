@@ -96,16 +96,16 @@ describe('a payment', () => {
 
   it('is split: shares must add up to the amount paid', () => {
     expect(() =>
-      saveSplit(db, { paymentId: 'a', groupName: 'Padma House', items: [milk, bread], shares: [{ personId: 1, name: 'Me', amount: 90 }] }, NOW)
+      saveSplit(db, { paymentId: 'a', groupName: 'Pine House', items: [milk, bread], shares: [{ personId: 1, name: 'Me', amount: 90 }] }, NOW)
     ).toThrow('Shares add up to ₹90, not ₹100');
 
     const shares = [
       { personId: 1, name: 'Me', amount: 60 },
-      { personId: 2, name: 'Aryan', amount: 40 },
+      { personId: 2, name: 'Amit', amount: 40 },
     ];
-    saveSplit(db, { paymentId: 'a', groupName: 'Padma House', items: [milk, bread], shares }, NOW);
+    saveSplit(db, { paymentId: 'a', groupName: 'Pine House', items: [milk, bread], shares }, NOW);
     expect(getPayment(db, 'a')?.status).toBe('split');
-    expect(getSplit(db, 'a')).toEqual({ groupName: 'Padma House', items: [milk, bread], shares, settled: false });
+    expect(getSplit(db, 'a')).toEqual({ groupName: 'Pine House', items: [milk, bread], shares, settled: false });
 
     // Saving again replaces it.
     saveSplit(db, { paymentId: 'a', groupName: null, items: [], shares: [{ personId: 1, name: 'Me', amount: 100 }] }, NOW);
@@ -118,20 +118,20 @@ describe('summary and settling', () => {
     importPayments(db, [sms('a', NOW - 3 * DAY, 100), sms('b', NOW - DAY, 238, 'ZEPTO MARKETPLA'), sms('c', NOW, 50)], NOW);
     saveSplit(db, {
       paymentId: 'a',
-      groupName: 'Padma House',
+      groupName: 'Pine House',
       items: [milk, bread],
       shares: [
         { personId: 1, name: 'Me', amount: 60 },
-        { personId: 2, name: 'Aryan', amount: 40 },
+        { personId: 2, name: 'Amit', amount: 40 },
       ],
     }, NOW);
     saveSplit(db, {
       paymentId: 'b',
-      groupName: 'Padma House',
+      groupName: 'Pine House',
       items: [],
       shares: [
-        { personId: 2, name: 'Aryan', amount: 119 },
-        { personId: 4, name: 'Swati', amount: 119 },
+        { personId: 2, name: 'Amit', amount: 119 },
+        { personId: 4, name: 'Sonal', amount: 119 },
       ],
     }, NOW);
     saveSplit(db, { paymentId: 'c', groupName: null, items: [bread], shares: [{ personId: 1, name: 'Me', amount: 50 }] }, NOW);
@@ -141,12 +141,12 @@ describe('summary and settling', () => {
     expect(currentSummary(db)).toEqual([
       { groupName: 'No group', total: 50, people: [{ name: 'Me', amount: 50 }], payments: [{ paymentId: 'c', payee: 'instamart', amount: 50, receivedAt: NOW, items: [bread] }] },
       {
-        groupName: 'Padma House',
+        groupName: 'Pine House',
         total: 338,
         people: [
-          { name: 'Aryan', amount: 159 },
+          { name: 'Amit', amount: 159 },
           { name: 'Me', amount: 60 },
-          { name: 'Swati', amount: 119 },
+          { name: 'Sonal', amount: 119 },
         ],
         payments: [
           { paymentId: 'a', payee: 'instamart', amount: 100, receivedAt: NOW - 3 * DAY, items: [milk, bread] },

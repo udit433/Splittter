@@ -7,7 +7,9 @@ import ScreenReader from '../../modules/screen-reader';
 import { listCategories } from '../data/categories';
 import { listGroups } from '../data/groups';
 import { listKnownItems } from '../data/knownItems';
-import { currentSummary, listPayments } from '../data/payments';
+import { currentSummary, listPayments, myShares } from '../data/payments';
+import { lastMonths, monthTotals, mySpending } from '../finance/spending';
+import { shortRupees } from '../summary/money';
 import { listPeople } from '../data/people';
 import { syncPayments } from '../data/sync';
 import { useDb } from '../data/useDb';
@@ -25,6 +27,7 @@ export default function Home() {
       canSwitch: ScreenReader.canSwitchCapture(),
       usageAccess: ScreenReader.hasUsageAccess(),
       toSplit: listPayments(db).filter((p) => p.status === 'new').length,
+      spentThisMonth: monthTotals(mySpending(listPayments(db), myShares(db)), lastMonths(Date.now(), 1))[0].total,
       groupsToSettle: currentSummary(db).length,
       people: listPeople(db).length,
       groups: listGroups(db).length,
@@ -50,6 +53,7 @@ export default function Home() {
 
   const tiles: { icon: string; title: string; subtitle: string; href: Href }[] = [
     { icon: '💳', title: 'Payments', subtitle: s.toSplit ? `${s.toSplit} to split` : 'All split', href: '/payments' },
+    { icon: '📊', title: 'Spending', subtitle: `${shortRupees(s.spentThisMonth)} this month`, href: '/spending' },
     { icon: '📋', title: 'Summary', subtitle: s.groupsToSettle ? plural(s.groupsToSettle, 'group') + ' to settle' : 'Nothing to settle', href: '/summary' },
     { icon: '👥', title: 'People', subtitle: plural(s.people, 'person', 'people'), href: '/people' },
     { icon: '🏠', title: 'Groups', subtitle: plural(s.groups, 'group'), href: '/groups' },
@@ -58,7 +62,7 @@ export default function Home() {
     { icon: '🧾', title: 'Capture log', subtitle: plural(s.screens, 'screen'), href: '/capture-log' },
     { icon: '⚙️', title: 'Settings', subtitle: 'Gemini key, alerts', href: '/settings' },
   ];
-  const rows = [tiles.slice(0, 2), tiles.slice(2, 4), tiles.slice(4, 6), tiles.slice(6, 8)];
+  const rows = Array.from({ length: Math.ceil(tiles.length / 2) }, (_, i) => tiles.slice(i * 2, i * 2 + 2));
   const ready = s.canSwitch && s.usageAccess;
 
   return (

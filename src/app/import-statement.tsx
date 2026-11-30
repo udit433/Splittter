@@ -6,7 +6,7 @@ import { useIncomingShare } from 'expo-sharing';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text } from 'react-native';
 import PdfText from '../../modules/pdf-text';
-import { importStatement } from '../data/payments';
+import { importStatement, type StatementImport } from '../data/payments';
 import { useDb } from '../data/useDb';
 import { parseSbiStatement } from '../statement/parseSbiStatement';
 import { getStatementPassword, setStatementPassword } from '../statement/statementPassword';
@@ -17,7 +17,7 @@ type State =
   | { step: 'idle' }
   | { step: 'password'; uri: string; wrong: boolean }
   | { step: 'reading' }
-  | { step: 'done'; added: number; matched: number; from: string; to: string }
+  | ({ step: 'done'; from: string; to: string; unread: number } & StatementImport)
   | { step: 'error'; message: string };
 
 export default function ImportStatement() {
@@ -38,7 +38,7 @@ export default function ImportStatement() {
       }
       const r = importStatement(db, statement, Date.now());
       const dates = statement.rows.map((x) => x.date);
-      setState({ step: 'done', ...r, from: dates[0] ?? '', to: dates.at(-1) ?? '' });
+      setState({ step: 'done', ...r, unread: statement.unread, from: dates[0] ?? '', to: dates.at(-1) ?? '' });
       await setStatementPassword(pw); // it worked: remember it
       clearSharedPayloads(); // deletes the shared copy; everything needed is in the database now
     } catch (e) {
@@ -95,9 +95,31 @@ export default function ImportStatement() {
         <Card>
           <Text style={type.heading}>{state.added} SBI payments added</Text>
           <Text style={type.small}>
-            {state.matched > 0 ? `${state.matched} were already known (SMS or added by hand). ` : ''}
-            Statement {state.from} to {state.to}; only the last 6 months are kept.
+            {state.debits} payments in the statement ({state.from} to {state.to}):
           </Text>
+          {[
+            [state.added, 'added'],
+            [state.updated, 'imported before, payee name fixed'],
+            [state.matched, 'already known from an SMS or added by hand'],
+            [state.tooOld, 'older than 6 months, not kept'],
+            [state.debits - state.added - state.updated - state.matched - state.tooOld, 'imported before, unchanged'],
+          ]
+            .filter(([n]) => n)
+            .map(([n, what]) => (
+              <Text key={what} style={type.small}>
+                • {n} {what}
+              </Text>
+            ))}
+          {state.notSpending > 0 && (
+            <Text style={type.small}>
+              {state.notSpending} of them are investments or transfers to your own accounts: kept, but not counted in Spending.
+            </Text>
+          )}
+          {state.unread > 0 && (
+            <Text style={[type.small, styles.warnText]}>
+              {state.unread} row{state.unread === 1 ? '' : 's'} couldn&apos;t be read (no amount found).
+            </Text>
+          )}
           <Button title="See payments" onPress={() => router.replace('/payments')} />
         </Card>
       )}
@@ -116,4 +138,5 @@ export default function ImportStatement() {
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   warn: { backgroundColor: color.warnSoft, borderColor: '#F4DDB0' },
+  warnText: { color: color.warn },
 });
