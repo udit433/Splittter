@@ -8,12 +8,13 @@ import { Checkbox } from '../components/Checkbox';
 import { listCategories } from '../data/categories';
 import { listGroups } from '../data/groups';
 import { listKnownItems, saveKnownItem } from '../data/knownItems';
-import { getPayment, getSplit, ignorePayment, saveDraft, saveSplit, type Draft } from '../data/payments';
+import { getPayment, getSplit, ignorePayment, saveDraft, saveSplit, setPaymentCategory, type Draft } from '../data/payments';
 import { listPeople } from '../data/people';
 import { syncPayments } from '../data/sync';
 import { useDb } from '../data/useDb';
 import { checkExtraction, type ExtractedItem } from '../extract/extractItems';
 import { makeExtractor } from '../extract/gemini';
+import { SPEND_CATEGORIES, spendCategoryName } from '../finance/spendCategories';
 import { categoryName, sections } from '../items/categories';
 import { amountIssue } from '../match/findCart';
 import { needsCartRead, readCart } from '../match/readCart';
@@ -24,6 +25,8 @@ import { Badge, Button, Card, Chip, Chips, List, Row, Screen, SectionLabel, Text
 import { color, space, type } from '../ui/theme';
 
 const NO_KEY = 'Add your free Gemini key in Settings to read items.';
+
+const now = () => Date.now(); // for button handlers (keeps render pure)
 
 export default function Review() {
   const db = useDb();
@@ -38,6 +41,8 @@ export default function Review() {
   const [items, setItems] = useState<ExtractedItem[]>(saved?.items ?? payment?.draft?.items ?? []);
   const [issues, setIssues] = useState<string[]>(saved ? [] : (payment?.draft?.issues ?? []));
   const [busy, setBusy] = useState<string | null>(null);
+  const [spend, setSpend] = useState<string | null>(payment?.category ?? null);
+  const [spendOpen, setSpendOpen] = useState(!payment?.category);
   const [editing, setEditing] = useState<number | null>(null);
   const [groupName, setGroupName] = useState<string | null>(saved ? saved.groupName : (groups[0]?.name ?? null));
   const [selected, setSelected] = useState<number[]>(() =>
@@ -131,6 +136,12 @@ export default function Review() {
     setItems((list) => list.filter((_, j) => j !== i));
     setEditing(null);
   };
+  // Saved for this payee too: their other payments follow, and future ones are set on their own.
+  const pickSpend = (category: string) => {
+    setPaymentCategory(db, id, category, now());
+    setSpend(category);
+    setSpendOpen(false);
+  };
   const toggle = (pid: number) => setSelected((s) => (s.includes(pid) ? s.filter((x) => x !== pid) : [...s, pid]));
   const pickGroup = (name: string | null) => {
     setGroupName(name);
@@ -139,7 +150,9 @@ export default function Review() {
   };
 
   const payee = titleCase(payment.merchant ?? payment.merchantRaw);
-  const when = `${shortDate(payment.receivedAt)}, ${new Date(payment.receivedAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}`;
+  const when = payment.timeKnown
+    ? `${shortDate(payment.receivedAt)}, ${new Date(payment.receivedAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}`
+    : `${shortDate(payment.receivedAt)} (from the statement)`;
   const locked = saved?.settled ?? false;
 
   return (
@@ -149,13 +162,32 @@ export default function Review() {
         <View style={styles.top}>
           <Text style={type.heading}>{payee}</Text>
           <Badge
-            label={locked ? 'Settled' : payment.status === 'split' ? 'Split' : payment.status === 'ignored' ? 'Ignored' : 'To split'}
+            label={locked ? 'Settled' : payment.status === 'split' ? 'Split' : payment.status === 'ignored' ? 'Only mine' : 'To split'}
             tone={payment.status === 'split' ? 'good' : payment.status === 'ignored' ? 'neutral' : 'warn'}
           />
         </View>
         <Text style={styles.amount}>{rupees(payment.amount)}</Text>
         <Text style={type.small}>{when}</Text>
       </Card>
+
+      <SectionLabel>Category</SectionLabel>
+      <List>
+        <Row
+          title={spend ? spendCategoryName(spend) : 'Pick a category'}
+          subtitle={spendOpen ? 'Remembered for this payee' : undefined}
+          right={<Text style={styles.price}>{spendOpen ? '▴' : '▾'}</Text>}
+          onPress={() => setSpendOpen(!spendOpen)}
+        />
+      </List>
+      {spendOpen && (
+        <Card>
+          <Chips>
+            {SPEND_CATEGORIES.map((c) => (
+              <Chip key={c.id} label={c.name} selected={spend === c.id} onPress={() => pickSpend(c.id)} />
+            ))}
+          </Chips>
+        </Card>
+      )}
 
       <SectionLabel>Items</SectionLabel>
       {busy ? (
@@ -268,7 +300,7 @@ export default function Review() {
       ) : (
         <>
           <Button title={payment.status === 'split' ? 'Save changes' : 'Save split'} onPress={save} disabled={!split || busy !== null} />
-          {payment.status !== 'split' && <Button title="Ignore, not shared" variant="secondary" onPress={ignore} />}
+          {payment.status !== 'split' && <Button title="Only mine, not shared" variant="secondary" onPress={ignore} />}
         </>
       )}
     </Screen>

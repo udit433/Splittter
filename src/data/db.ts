@@ -18,9 +18,9 @@ export function fromExpo(db: SQLiteDatabase): Db {
   };
 }
 
-const VERSION = 3;
+const VERSION = 4;
 
-/** Creates/upgrades the schema (PRAGMA user_version tracks it). Version 1 seeds the flat; 2 adds categories; 3 payments and splits. */
+/** Creates/upgrades the schema (PRAGMA user_version tracks it). Version 1 seeds the flat; 2 adds categories; 3 payments and splits; 4 spending categories and statements. */
 export function migrate(db: Db) {
   db.exec('PRAGMA foreign_keys = ON'); // off by default and per connection
   const version = db.all<{ user_version: number }>('PRAGMA user_version')[0]?.user_version ?? 0;
@@ -96,6 +96,28 @@ export function migrate(db: Db) {
           name TEXT NOT NULL,
           amount REAL NOT NULL,
           PRIMARY KEY (payment_id, name)
+        );
+      `);
+    }
+    if (version < 4) {
+      db.exec(`
+        ALTER TABLE payments ADD COLUMN category TEXT;                         -- spending category (src/finance/spendCategories.ts)
+        ALTER TABLE payments ADD COLUMN category_set INTEGER NOT NULL DEFAULT 0; -- 1 = picked by the owner (never re-guessed)
+        ALTER TABLE payments ADD COLUMN ref TEXT;                              -- UPI/IMPS reference: matches SMS and statement rows
+        ALTER TABLE payments ADD COLUMN vpa TEXT;                              -- payee's UPI id (from the statement)
+        ALTER TABLE payments ADD COLUMN time_known INTEGER NOT NULL DEFAULT 1;  -- 0 = statement row: date only (kept as noon)
+        CREATE INDEX payments_ref ON payments(ref);
+        CREATE TABLE payee_categories (            -- the owner's pick per payee (src/finance/categorize.ts payeeKey)
+          key TEXT PRIMARY KEY,
+          category TEXT NOT NULL,
+          saved_at INTEGER NOT NULL
+        );
+        CREATE TABLE trusted_senders (             -- SMS headers the owner confirmed as their bank (src/sms/senders.ts)
+          header TEXT PRIMARY KEY,
+          added_at INTEGER NOT NULL
+        );
+        CREATE TABLE dismissed_sms (               -- held SMS the owner marked "not a payment"
+          id TEXT PRIMARY KEY
         );
       `);
     }

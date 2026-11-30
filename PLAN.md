@@ -183,6 +183,9 @@ tag items → review screen → save to history.
 | UI: shared theme + building blocks (`src/ui/`); list screens open a separate add/edit screen | ✅ | ✅ shipped by EAS Update |
 | Cart matching, review screen, summary + Settle now, history, 6-month cleanup, payment notification, bill photo | ✅ | ✅ unit tests · ✅ on phone |
 | Add a payment by hand (no SMS came, e.g. SBI): amount, app, today/yesterday + HH:MM → usual review | ✅ | ✅ unit tests · ✅ on phone |
+| SMS reader for the common Indian bank wordings + reference number; sender check (verified ICICI/SBI headers; others held for the owner to confirm; `src/sms/senders.ts`) | ✅ | ✅ unit tests · ⬜ on phone |
+| Spending categories (`src/finance/`): brand table (10–25 major Indian brands per category), owner's pick saved per payee (UPI id or name) and reused; review screen dropdown; "Only mine" | ✅ | ✅ unit tests · ⬜ on phone |
+| SBI statement import: Share → Splitter (expo-sharing) or pick; PDF opened on the phone (`modules/pdf-text`, PdfBox-Android) with the password from Settings; parser (`src/statement/`) checked on a real 63-row statement (all balances add up); 6 months; matched to SMS/hand-added payments by reference or day + amount | ✅ | ✅ unit tests · ⬜ on phone |
 
 #### Core loop design (decided 2026-11-25)
 - **Every payment is reviewed** (only the owner knows the group/people): SMS → notification "New payment, tap to

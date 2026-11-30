@@ -4,6 +4,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Alert, Linking, PermissionsAndroid, Text } from 'react-native';
 import { clearGeminiKey, getGeminiKey, setGeminiKey } from '../extract/gemini';
+import { clearStatementPassword, getStatementPassword, setStatementPassword } from '../statement/statementPassword';
 import { describeVersion } from '../version/describeVersion';
 import { Badge, Button, Card, Field, Screen, TextLink } from '../ui/components';
 import { type } from '../ui/theme';
@@ -14,10 +15,13 @@ export default function Settings() {
   const [hasKey, setHasKey] = useState(false);
   const [key, setKey] = useState('');
   const [notify, setNotify] = useState<boolean | null>(null);
+  const [hasPw, setHasPw] = useState(false);
+  const [pw, setPw] = useState('');
 
   useFocusEffect(
     useCallback(() => {
       getGeminiKey().then((k) => setHasKey(!!k));
+      getStatementPassword().then((p) => setHasPw(!!p));
       PermissionsAndroid.check(NOTIFY).then(setNotify);
     }, [])
   );
@@ -48,6 +52,17 @@ export default function Settings() {
     }
   };
 
+  const savePw = async () => {
+    if (!pw.trim()) return Alert.alert('Type the password first');
+    await setStatementPassword(pw);
+    setPw('');
+    setHasPw(true);
+  };
+  const removePw = async () => {
+    await clearStatementPassword();
+    setHasPw(false);
+  };
+
   const allowNotify = async () => {
     const result = await PermissionsAndroid.request(NOTIFY);
     setNotify(result === PermissionsAndroid.RESULTS.GRANTED);
@@ -74,6 +89,21 @@ export default function Settings() {
         />
         <Button title="Save key" onPress={save} />
         {hasKey && <TextLink title="Remove key" onPress={remove} />}
+      </Card>
+      <Card>
+        <Text style={type.heading}>SBI statement password</Text>
+        <Badge label={hasPw ? 'Saved' : 'Not set'} tone={hasPw ? 'good' : 'neutral'} />
+        <Text style={type.small}>Opens the statement PDF from SBI&apos;s WhatsApp banking. Kept encrypted on this phone only.</Text>
+        <Field
+          label={hasPw ? 'Replace password' : 'Password'}
+          value={pw}
+          onChangeText={setPw}
+          autoCapitalize="none"
+          autoCorrect={false}
+          secureTextEntry
+        />
+        <Button title="Save password" onPress={savePw} />
+        {hasPw && <TextLink title="Remove password" onPress={removePw} />}
       </Card>
       <Card>
         <Text style={type.heading}>New payment alerts</Text>

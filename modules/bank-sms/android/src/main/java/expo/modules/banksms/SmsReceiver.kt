@@ -34,7 +34,8 @@ class SmsReceiver : BroadcastReceiver() {
       File(dir, "$id.txt").writeText("$sender\n$body")
       dir.listFiles()?.sortedByDescending { it.name }?.drop(MAX_KEPT)?.forEach { it.delete() }
       dir.listFiles()?.filter { (it.name.substringBefore('-').toLongOrNull() ?: now) < now - KEEP_MS }?.forEach { it.delete() }
-      notify(context, id, body)
+      // Only verified bank senders get a notification; others are kept for the owner to check in the app.
+      if (BANK_SENDER.matches(sender.trim())) notify(context, id, body)
     }
   }
 
@@ -73,6 +74,9 @@ class SmsReceiver : BroadcastReceiver() {
     private val NOT_A_DEBIT = Regex("""\b(?:otp|one time password|will be debited|to be debited|is due|declined|failed|unsuccessful|reversed|refunded|received|requested|credited to your)\b""", RegexOption.IGNORE_CASE)
     private val BANK_MARK = Regex("""(?:^|[^a-z0-9])[x*]+\d{3,6}|ending\s*(?:with\s*)?\d{4}|card\s*(?:no\.?\s*)?\d{4}""", RegexOption.IGNORE_CASE)
     private val AMOUNT = Regex("""(?:\b(?:rs\.?|inr)|₹)\s*(\d[\d,]*(?:\.\d{1,2})?)|\bdebited by\s*(\d[\d,]*(?:\.\d{1,2})?)""", RegexOption.IGNORE_CASE)
+
+    // Same as src/sms/senders.ts (a unit test checks they match).
+    private val BANK_SENDER = Regex("""^(?:[A-Z]{2}-)?(?:ICICIT|ICICIB|SBIINB|SBIBNK|SBYONO|ATMSBI|SBIPSG|CBSSBI|SBICRD)(?:-[ST])?$""", RegexOption.IGNORE_CASE)
 
     fun isDebit(body: String) = DEBIT_WORD.containsMatchIn(body) && !NOT_A_DEBIT.containsMatchIn(body) &&
       BANK_MARK.containsMatchIn(body) && AMOUNT.containsMatchIn(body)

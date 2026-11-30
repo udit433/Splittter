@@ -1,6 +1,10 @@
 // Payments (from bank SMS), their splits, and the summary periods closed with "Settle now".
 import type { ExtractedItem } from '../extract/extractItems';
+import { categorize, payeeKey } from '../finance/categorize';
+import { SPEND_CATEGORIES } from '../finance/spendCategories';
 import { identifyMerchant } from '../sms/identifyMerchant';
+import { isBankSender, senderHeader } from '../sms/senders';
+import type { SbiStatement } from '../statement/parseSbiStatement';
 import { toPayments, type BankSms, type Payment } from '../sms/payments';
 import { rupees } from '../summary/money';
 import type { Db } from './db';
@@ -10,7 +14,15 @@ export const KEEP_MS = 183 * 86_400_000; // 6 months; older payments, splits and
 export type Draft = { items: ExtractedItem[]; issues: string[]; from: 'cart' | 'photo' | 'none' };
 export type PaymentStatus = 'new' | 'split' | 'ignored';
 export type PaymentSource = Payment['source'] | 'MANUAL'; // MANUAL = added by hand (no SMS came)
-export type StoredPayment = Omit<Payment, 'source'> & { source: PaymentSource; status: PaymentStatus; draft: Draft | null };
+export type StoredPayment = Omit<Payment, 'source'> & {
+  source: PaymentSource;
+  status: PaymentStatus;
+  draft: Draft | null;
+  category: string | null; // spending category id (src/finance/spendCategories.ts)
+  categorySet: boolean; // picked by the owner
+  vpa: string | null;
+  timeKnown: boolean; // false = from a statement: date only
+};
 export type Share = { personId: number | null; name: string; amount: number };
 export type Split = { groupName: string | null; items: ExtractedItem[]; shares: Share[]; settled: boolean };
 export type GroupSummary = {
@@ -30,6 +42,11 @@ type PaymentRow = {
   merchant: string | null;
   status: PaymentStatus;
   draft: string | null;
+  category: string | null;
+  category_set: number;
+  ref: string | null;
+  vpa: string | null;
+  time_known: number;
 };
 
 const toStored = (r: PaymentRow): StoredPayment => ({
@@ -42,19 +59,31 @@ const toStored = (r: PaymentRow): StoredPayment => ({
   merchant: r.merchant,
   status: r.status,
   draft: r.draft ? JSON.parse(r.draft) : null,
+  category: r.category,
+  categorySet: r.category_set === 1,
+  ref: r.ref,
+  vpa: r.vpa,
+  timeKnown: r.time_known === 1,
 });
+
+/** The owner's saved category per payee (payee_categories). */
+const learned = (db: Db) => (key: string) =>
+  db.all<{ category: string }>('SELECT category FROM payee_categories WHERE key = ?', [key])[0]?.category ?? null;
+const RECENT_MS = 7 * 86_400_000; // statement rows newer than this are offered for splitting
+const NOT_SPEND = new Set(SPEND_CATEGORIES.filter((c) => !c.spend).map((c) => c.id));
 const paise = (n: number) => Math.round(n * 100);
 
 /** Adds debit SMS not seen before (and not older than 6 months); returns how many were added. */
 export function importPayments(db: Db, messages: readonly BankSms[], now: number): number {
   let added = 0;
+  const trusted = trustedHeaders(db);
   db.transaction(() => {
-    for (const p of toPayments(messages)) {
+    for (const p of toPayments(messages.filter((m) => isBankSender(m.sender, trusted)))) {
       if (p.receivedAt < now - KEEP_MS) continue;
       if (db.all('SELECT 1 FROM payments WHERE id = ?', [p.id]).length) continue;
       db.run(
-        'INSERT INTO payments (id, received_at, source, amount, date, merchant_raw, merchant) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        [p.id, p.receivedAt, p.source, p.amount, p.date, p.merchantRaw, p.merchant]
+        'INSERT INTO payments (id, received_at, source, amount, date, merchant_raw, merchant, ref, category) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [p.id, p.receivedAt, p.source, p.amount, p.date, p.merchantRaw, p.merchant, p.ref, categorize({ merchantRaw: p.merchantRaw, vpa: null }, learned(db))]
       );
       added++;
     }
@@ -62,6 +91,13 @@ export function importPayments(db: Db, messages: readonly BankSms[], now: number
     for (const r of db.all<{ id: string; merchant_raw: string }>('SELECT id, merchant_raw FROM payments WHERE merchant IS NULL')) {
       const merchant = identifyMerchant(r.merchant_raw);
       if (merchant) db.run('UPDATE payments SET merchant = ? WHERE id = ?', [merchant, r.id]);
+    }
+    // Same for categories (brands are added over time); never touches the owner's picks.
+    for (const r of db.all<{ id: string; merchant_raw: string; vpa: string | null }>(
+      'SELECT id, merchant_raw, vpa FROM payments WHERE category IS NULL AND category_set = 0'
+    )) {
+      const category = categorize({ merchantRaw: r.merchant_raw, vpa: r.vpa }, learned(db));
+      if (category) db.run('UPDATE payments SET category = ? WHERE id = ?', [category, r.id]);
     }
   });
   return added;
@@ -74,7 +110,7 @@ export function addPayment(db: Db, p: { amount: number; merchant: string | null;
   const id = `manual-${now}`;
   const d = new Date(p.paidAt);
   const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  db.run('INSERT INTO payments (id, received_at, source, amount, date, merchant_raw, merchant) VALUES (?, ?, ?, ?, ?, ?, ?)', [
+  db.run('INSERT INTO payments (id, received_at, source, amount, date, merchant_raw, merchant, category) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [
     id,
     p.paidAt,
     'MANUAL',
@@ -82,8 +118,67 @@ export function addPayment(db: Db, p: { amount: number; merchant: string | null;
     date,
     p.payee.trim(),
     p.merchant,
+    categorize({ merchantRaw: p.payee.trim(), vpa: null }, learned(db)),
   ]);
   return id;
+}
+
+/** Sets a payment's spending category and remembers it for the payee: their other payments follow (except hand-picked ones). */
+export function setPaymentCategory(db: Db, id: string, category: string, now: number) {
+  const p = getPayment(db, id);
+  if (!p) throw new Error('Payment not found');
+  const key = payeeKey(p);
+  db.transaction(() => {
+    db.run('UPDATE payments SET category = ?, category_set = 1 WHERE id = ?', [category, id]);
+    db.run(
+      'INSERT INTO payee_categories (key, category, saved_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET category = excluded.category, saved_at = excluded.saved_at',
+      [key, category, now]
+    );
+    for (const r of db.all<{ id: string; merchant_raw: string; vpa: string | null }>('SELECT id, merchant_raw, vpa FROM payments WHERE category_set = 0')) {
+      if (payeeKey({ merchantRaw: r.merchant_raw, vpa: r.vpa }) === key) db.run('UPDATE payments SET category = ? WHERE id = ?', [category, r.id]);
+    }
+  });
+}
+
+/**
+ * Adds the debits of an SBI statement from the last 6 months. A row already known (same reference, or an SMS /
+ * hand-added SBI payment with the same day and amount) is matched instead of added. Safe to import again.
+ * Older rows come in as "only mine"; the last 7 days as to split; investments and own transfers never.
+ */
+export function importStatement(db: Db, s: SbiStatement, now: number): { added: number; matched: number } {
+  let added = 0;
+  let matched = 0;
+  db.transaction(() => {
+    for (const r of s.rows) {
+      if (r.kind !== 'debit') continue;
+      const [y, m, d] = r.date.split('-').map(Number);
+      const paidAt = new Date(y, m - 1, d, 12).getTime(); // time of day unknown
+      if (paidAt < now - KEEP_MS) continue;
+      const id = r.ref ? `sbi-${r.ref}` : `sbi-${r.date}-${r.amount}-${r.balance}`;
+      if (db.all('SELECT 1 FROM payments WHERE id = ?', [id]).length) continue;
+      const known =
+        (r.ref && db.all<{ id: string }>('SELECT id FROM payments WHERE ref = ?', [r.ref])[0]) ||
+        db.all<{ id: string }>(
+          "SELECT id FROM payments WHERE ref IS NULL AND source IN ('SBI_UPI', 'MANUAL') AND date = ? AND ABS(amount - ?) < 0.005 LIMIT 1",
+          [r.date, r.amount]
+        )[0];
+      if (known) {
+        db.run('UPDATE payments SET ref = COALESCE(ref, ?), vpa = COALESCE(vpa, ?) WHERE id = ?', [r.ref, r.vpa, known.id]);
+        matched++;
+        continue;
+      }
+      const payee = { merchantRaw: r.payee, vpa: r.vpa };
+      const category = r.selfTransfer ? 'self-transfer' : categorize(payee, learned(db));
+      const status: PaymentStatus = (category && NOT_SPEND.has(category)) || paidAt < now - RECENT_MS ? 'ignored' : 'new';
+      db.run(
+        `INSERT INTO payments (id, received_at, source, amount, date, merchant_raw, merchant, status, category, ref, vpa, time_known)
+         VALUES (?, ?, 'SBI_UPI', ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+        [id, paidAt, r.amount, r.date, r.payee, identifyMerchant(`${r.payee} ${r.vpa ?? ''}`), status, category, r.ref, r.vpa]
+      );
+      added++;
+    }
+  });
+  return { added, matched };
 }
 
 /** "22:44" (or "9.30") today or yesterday → time in ms; null if not a time or in the future. */
@@ -94,6 +189,33 @@ export function paidAtFrom(day: 'today' | 'yesterday', hhmm: string, now: number
   if (day === 'yesterday') d.setDate(d.getDate() - 1);
   d.setHours(Number(m[1]), Number(m[2]), 0, 0);
   return d.getTime() > now ? null : d.getTime();
+}
+
+const trustedHeaders = (db: Db) => db.all<{ header: string }>('SELECT header FROM trusted_senders').map((r) => r.header);
+
+export type HeldSms = { id: string; sender: string; amount: number; merchantRaw: string; receivedAt: number; canTrust: boolean };
+
+/** Debit-looking SMS from a sender that isn't a verified bank header: shown to the owner, never added on their own. */
+export function heldSms(db: Db, messages: readonly BankSms[]): HeldSms[] {
+  const trusted = trustedHeaders(db);
+  const dismissed = new Set(db.all<{ id: string }>('SELECT id FROM dismissed_sms').map((r) => r.id));
+  const held = messages.filter((m) => !isBankSender(m.sender, trusted) && !dismissed.has(m.id));
+  const sender = new Map(held.map((m) => [m.id, m.sender]));
+  return toPayments(held)
+    .filter((p) => p.receivedAt >= Date.now() - KEEP_MS)
+    .map((p) => ({ id: p.id, sender: sender.get(p.id)!, amount: p.amount, merchantRaw: p.merchantRaw, receivedAt: p.receivedAt, canTrust: senderHeader(sender.get(p.id)!) !== null }));
+}
+
+/** The owner confirms a sender is their bank: its header is trusted from now on. */
+export function trustSender(db: Db, sender: string, now: number) {
+  const header = senderHeader(sender);
+  if (!header) throw new Error("A phone number can't be a bank: banks only send from a registered name");
+  db.run('INSERT OR IGNORE INTO trusted_senders (header, added_at) VALUES (?, ?)', [header, now]);
+}
+
+/** A held SMS that isn't a payment. */
+export function dismissSms(db: Db, id: string) {
+  db.run('INSERT OR IGNORE INTO dismissed_sms (id) VALUES (?)', [id]);
 }
 
 export function listPayments(db: Db): StoredPayment[] {

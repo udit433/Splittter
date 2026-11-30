@@ -10,8 +10,8 @@ describe('toPayments', () => {
       { id: 'b', receivedAt: 2000, sender: 'JD-SBIUPI', body: sbi },
     ]);
     expect(payments).toEqual([
-      { id: 'b', receivedAt: 2000, source: 'SBI_UPI', amount: 211, date: '2026-09-21', merchantRaw: 'SOME SHOP', merchant: null },
-      { id: 'a', receivedAt: 1000, source: 'ICICI_UPI', amount: 238, date: '2026-11-14', merchantRaw: 'SWIGGY INSTAMAR', merchant: 'instamart' },
+      { id: 'b', receivedAt: 2000, source: 'SBI_UPI', amount: 211, date: '2026-09-21', merchantRaw: 'SOME SHOP', ref: '111111111111', merchant: null },
+      { id: 'a', receivedAt: 1000, source: 'ICICI_UPI', amount: 238, date: '2026-11-14', merchantRaw: 'SWIGGY INSTAMAR', ref: '111111111111', merchant: 'instamart' },
     ]);
   });
 

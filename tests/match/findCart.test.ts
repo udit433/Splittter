@@ -71,6 +71,14 @@ describe('cartCandidates', () => {
     expect(cartCandidates(payment, dumps)).toEqual([['Order #ORD7 Paid ₹238']]);
   });
 
+  it('searches the whole day for a statement payment (date known, time not)', () => {
+    const noon = new Date(2026, 10, 29, 12).getTime();
+    const morning = new Date(2026, 10, 29, 8).getTime();
+    const dayBefore = new Date(2026, 10, 28, 22).getTime();
+    const dumps = [dump('cart-1', morning, 'cart To Pay ₹238'), dump('cart-2', dayBefore, 'old To Pay ₹238')];
+    expect(cartCandidates({ ...payment, receivedAt: noon, timeKnown: false }, dumps)).toEqual([['cart To Pay ₹238']]);
+  });
+
   it('keeps only the latest snapshots of a long session', () => {
     const dumps = Array.from({ length: 12 }, (_, i) => dump(`cart-${i}`, paidAt - 10 * MIN + i * 1000, `snap ${i}`));
     const [session] = cartCandidates(payment, dumps);

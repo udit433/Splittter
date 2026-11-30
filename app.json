@@ -42,6 +42,15 @@
           "cameraPermission": "Take a photo of a bill to split.",
           "microphonePermission": false
         }
+      ],
+      [
+        "expo-sharing",
+        {
+          "android": {
+            "enabled": true,
+            "singleShareMimeTypes": ["application/pdf"]
+          }
+        }
       ]
     ],
     "updates": {

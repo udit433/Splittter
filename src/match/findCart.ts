@@ -42,13 +42,15 @@ const sessionKey = (file: string) => file.replace(/\.txt$/, '').replace(/-\d+$/,
  * Each session = its snapshots' texts.
  */
 export function cartCandidates(
-  payment: { merchant: string | null; receivedAt: number; amount: number },
+  payment: { merchant: string | null; receivedAt: number; amount: number; timeKnown?: boolean },
   captures: readonly Capture[]
 ): string[][] {
   const pkg = payment.merchant ? MERCHANT_APPS[payment.merchant] : undefined;
   if (!pkg) return [];
-  const from = payment.receivedAt - BEFORE_MS;
-  const to = payment.receivedAt + AFTER_MS;
+  // A statement payment has a date but no time: search that whole day (and the next, for order pages).
+  const dayStart = new Date(payment.receivedAt).setHours(0, 0, 0, 0);
+  const from = payment.timeKnown === false ? dayStart : payment.receivedAt - BEFORE_MS;
+  const to = payment.timeKnown === false ? dayStart + 2 * AFTER_MS : payment.receivedAt + AFTER_MS;
   const mine = captures
     .filter((c) => c.packageName === pkg && !c.file.startsWith('last-skipped') && c.savedAt >= from)
     .sort((a, b) => a.savedAt - b.savedAt);

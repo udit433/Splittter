@@ -1,12 +1,14 @@
 import { router, useFocusEffect } from 'expo-router';
 import { Fragment, useCallback, useState } from 'react';
-import { Linking, PermissionsAndroid, StyleSheet, Text, View } from 'react-native';
-import { listPayments, type StoredPayment } from '../data/payments';
+import { Alert, Linking, PermissionsAndroid, StyleSheet, Text, View } from 'react-native';
+import BankSms from '../../modules/bank-sms';
+import { dismissSms, heldSms, listPayments, trustSender, type HeldSms, type StoredPayment } from '../data/payments';
+import { spendCategoryName } from '../finance/spendCategories';
 import { syncPayments } from '../data/sync';
 import { useDb } from '../data/useDb';
 import { rupees } from '../summary/money';
-import { Avatar, Badge, Button, Card, Empty, List, Row, Screen, SectionLabel } from '../ui/components';
-import { color, type } from '../ui/theme';
+import { Avatar, Badge, Button, Card, Empty, List, Row, Screen, SectionLabel, TextLink } from '../ui/components';
+import { color, space, type } from '../ui/theme';
 
 const SMS = PermissionsAndroid.PERMISSIONS.RECEIVE_SMS;
 const SOURCE: Record<string, string> = { ICICI_CC: 'ICICI card', ICICI_UPI: 'ICICI UPI', SBI_UPI: 'SBI UPI', OTHER: 'Bank', MANUAL: 'Added by you' };
@@ -14,7 +16,9 @@ const SOURCE: Record<string, string> = { ICICI_CC: 'ICICI card', ICICI_UPI: 'ICI
 // "instamart" → "Instamart"; an unknown payee as the bank wrote it, "AMAZON PAY" → "Amazon Pay".
 const titleCase = (s: string) => s.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
 const payee = (p: StoredPayment) => titleCase(p.merchant ?? p.merchantRaw);
-const STATUS = { new: { label: 'To split', tone: 'warn' }, split: { label: 'Split', tone: 'good' }, ignored: { label: 'Ignored', tone: 'neutral' } } as const;
+const STATUS = { new: { label: 'To split', tone: 'warn' }, split: { label: 'Split', tone: 'good' }, ignored: { label: 'Only mine', tone: 'neutral' } } as const;
+const time = (p: StoredPayment) =>
+  p.timeKnown ? ` · ${new Date(p.receivedAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}` : '';
 
 function dayLabel(ms: number) {
   const day = new Date(ms).toDateString();
@@ -34,19 +38,40 @@ function byDay(payments: StoredPayment[]) {
   return days;
 }
 
-// Payments read from bank SMS (last 6 months). Tap one to split it.
+// Payments from bank SMS, SBI statements and added by hand (last 6 months). Tap one to set its category or split it.
+const now = () => Date.now(); // for button handlers (keeps render pure)
+
 export default function Payments() {
   const db = useDb();
   const [allowed, setAllowed] = useState<boolean | null>(null);
   const [payments, setPayments] = useState(() => listPayments(db));
+  const [held, setHeld] = useState<HeldSms[]>([]);
+
+  const refresh = useCallback(() => {
+    syncPayments(db);
+    setPayments(listPayments(db));
+    setHeld(heldSms(db, BankSms.getMessages()));
+  }, [db]);
 
   useFocusEffect(
     useCallback(() => {
       PermissionsAndroid.check(SMS).then(setAllowed);
-      syncPayments(db);
-      setPayments(listPayments(db));
-    }, [db])
+      refresh();
+    }, [refresh])
   );
+
+  const trust = (h: HeldSms) => {
+    try {
+      trustSender(db, h.sender, now());
+      refresh();
+    } catch (e) {
+      Alert.alert((e as Error).message);
+    }
+  };
+  const dismiss = (h: HeldSms) => {
+    dismissSms(db, h.id);
+    refresh();
+  };
 
   const allow = async () => {
     const result = await PermissionsAndroid.request(SMS);
@@ -67,7 +92,35 @@ export default function Payments() {
           <Button title="Allow" onPress={allow} />
         </Card>
       )}
-      <Button title="Add a payment (no SMS came)" variant="secondary" onPress={() => router.push('/add-payment')} />
+      {held.length > 0 && (
+        <Card style={styles.ask}>
+          <Text style={type.heading}>Check {held.length === 1 ? 'this SMS' : 'these SMS'}</Text>
+          <Text style={type.small}>
+            They read like a payment but don&apos;t come from a verified bank sender. Banks never send alerts from a
+            phone number.
+          </Text>
+          {held.map((h) => (
+            <View key={h.id} style={styles.held}>
+              <Text style={type.body}>
+                {rupees(h.amount)} to {h.merchantRaw}
+              </Text>
+              <Text style={type.small}>From {h.sender}</Text>
+              <View style={styles.links}>
+                {h.canTrust && <TextLink title="It's my bank, add it" onPress={() => trust(h)} />}
+                <TextLink title="Not a payment" onPress={() => dismiss(h)} />
+              </View>
+            </View>
+          ))}
+        </Card>
+      )}
+      <View style={styles.buttons}>
+        <View style={styles.grow}>
+          <Button title="Add a payment" variant="secondary" onPress={() => router.push('/add-payment')} />
+        </View>
+        <View style={styles.grow}>
+          <Button title="SBI statement" variant="secondary" onPress={() => router.push('/import-statement')} />
+        </View>
+      </View>
       {payments.length === 0 && <Empty title="No payments yet" hint="They show up here as soon as a bank debit SMS arrives." />}
       {byDay(payments).map(({ day, payments: onDay }) => (
         <Fragment key={day}>
@@ -77,7 +130,7 @@ export default function Payments() {
               <Row
                 key={p.id}
                 title={payee(p)}
-                subtitle={`${SOURCE[p.source]} · ${new Date(p.receivedAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}`}
+                subtitle={`${p.category ? spendCategoryName(p.category) : 'Pick a category'} · ${SOURCE[p.source]}${time(p)}`}
                 left={<Avatar name={payee(p)} />}
                 right={
                   <View style={styles.right}>
@@ -97,6 +150,10 @@ export default function Payments() {
 
 const styles = StyleSheet.create({
   ask: { backgroundColor: color.warnSoft, borderColor: '#F4DDB0' },
+  held: { gap: 2, paddingTop: space.sm },
+  links: { flexDirection: 'row', gap: space.lg },
+  buttons: { flexDirection: 'row', gap: space.sm },
+  grow: { flex: 1 },
   right: { alignItems: 'flex-end', gap: 4 },
   amount: { fontSize: 16, fontWeight: '700', color: color.text, fontVariant: ['tabular-nums'] },
 });

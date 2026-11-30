@@ -98,3 +98,17 @@
 
 ## Deferred
 - Part 3 (smart "who's in", Wi-Fi presence) waits until after this.
+
+## Build plan (decided 2026-11-30)
+- **SBI: manual for now** (owner's call, no WhatsApp automation): in the SBI WhatsApp chat ask for the account
+  statement → **Share → Splitter** → Splitter opens it with the password from Settings (Keystore) and imports
+  every SBI payment of the **last 6 months** (statement may be longer; older rows skipped). Receiving the share:
+  `expo-sharing` (SDK 58, Android share intent: experimental). Reading the PDF: own Kotlin module with
+  PdfBox-Android 2.0.27.0 (decrypt + text) → statement parser in TypeScript (unit-tested).
+- **Spending categories** (separate from item categories): Groceries, Food & dining, Commute, Fuel, Bike maintenance,
+  Entertainment & subscriptions, Clothing, Shopping, Rent, Maid & home help, Bills & recharges, Health & fitness,
+  Travel, Other; not spending: Investments, Own accounts. Every payment gets one: learned payee → brand keyword table
+  (10–15 major Indian brands per category, `src/finance/brandKeywords.ts`) → else "pick one".
+  Picking one for a payee **saves it** (payee name / UPI id → category) and is used automatically next time.
+- Review screen: category dropdown + the split (optional). "Only mine" = full amount is my spend.
+- Next after this: **Rapido** capture (driver name + fare tolerance), then the weekly/monthly analysis screens.

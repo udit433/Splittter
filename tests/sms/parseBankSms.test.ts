@@ -15,17 +15,17 @@ const SBI_UPI_DEBIT =
 
 describe('parseBankSms: real formats', () => {
   it('parses an ICICI credit card spend (both wordings)', () => {
-    expect(parseBankSms(ICICI_CC_SPEND)).toEqual({ source: 'ICICI_CC', amount: 281, account: '1234', date: '2026-11-16', merchantRaw: 'ZEPTO MARKETPLA' });
-    expect(parseBankSms(ICICI_CC_SPEND_2)).toEqual({ source: 'ICICI_CC', amount: 6022, account: '1234', date: '2026-11-28', merchantRaw: 'PYU*MYNTRA DESI' });
+    expect(parseBankSms(ICICI_CC_SPEND)).toEqual({ source: 'ICICI_CC', amount: 281, account: '1234', date: '2026-11-16', merchantRaw: 'ZEPTO MARKETPLA', ref: null });
+    expect(parseBankSms(ICICI_CC_SPEND_2)).toEqual({ source: 'ICICI_CC', amount: 6022, account: '1234', date: '2026-11-28', merchantRaw: 'PYU*MYNTRA DESI', ref: null });
   });
 
   it('parses an ICICI account UPI debit and a UPI AutoPay debit', () => {
-    expect(parseBankSms(ICICI_UPI_DEBIT)).toEqual({ source: 'ICICI_UPI', amount: 238, account: '123', date: '2026-11-14', merchantRaw: 'SWIGGY INSTAMAR' });
-    expect(parseBankSms(ICICI_AUTOPAY)).toEqual({ source: 'ICICI_UPI', amount: 210, account: '123', date: '2026-11-29', merchantRaw: 'Google Play' });
+    expect(parseBankSms(ICICI_UPI_DEBIT)).toEqual({ source: 'ICICI_UPI', amount: 238, account: '123', date: '2026-11-14', merchantRaw: 'SWIGGY INSTAMAR', ref: '111111111111' });
+    expect(parseBankSms(ICICI_AUTOPAY)).toEqual({ source: 'ICICI_UPI', amount: 210, account: '123', date: '2026-11-29', merchantRaw: 'Google Play', ref: '111111111111' });
   });
 
   it('parses an SBI account UPI debit', () => {
-    expect(parseBankSms(SBI_UPI_DEBIT)).toEqual({ source: 'SBI_UPI', amount: 211, account: '1234', date: '2026-09-21', merchantRaw: 'SWIGGY INSTAMART' });
+    expect(parseBankSms(SBI_UPI_DEBIT)).toEqual({ source: 'SBI_UPI', amount: 211, account: '1234', date: '2026-09-21', merchantRaw: 'SWIGGY INSTAMART', ref: '111111111111' });
   });
 
   it('pads a single-digit SBI day', () => {
@@ -96,6 +96,12 @@ describe('parseBankSms: other common wordings', () => {
 
   it.each(cases)('%s', (_, body, expected) => {
     expect(parseBankSms(body)).toMatchObject(expected);
+  });
+
+  it('keeps the UPI / IMPS / card reference, to match the same payment from a statement', () => {
+    const refOf = (i: number) => parseBankSms(cases[i][1])?.ref;
+    expect([refOf(1), refOf(2), refOf(4), refOf(5), refOf(8)]).toEqual(Array(5).fill('111111111111'));
+    expect(refOf(0)).toBeNull();
   });
 });
 

@@ -7,6 +7,7 @@ export type BankTxn = {
   account: string | null; // masked card/account digits as shown in the SMS
   date: string | null; // YYYY-MM-DD, null when the SMS has no date
   merchantRaw: string;
+  ref: string | null; // UPI / IMPS reference (same as on the bank statement), when the SMS has one
 };
 
 // The phone-side filter (modules/bank-sms SmsReceiver.kt) uses these four too; a test keeps them in sync.
@@ -14,12 +15,14 @@ export type BankTxn = {
 export const DEBIT_WORD = /\b(?:debited|debit|spent|sent|paid|withdrawn|deducted|purchase|txn of|transaction of)\b/i;
 export const NOT_A_DEBIT =
   /\b(?:otp|one time password|will be debited|to be debited|is due|declined|failed|unsuccessful|reversed|refunded|received|requested|credited to your)\b/i;
-// A masked account or card number ("XX9006", "A/C *1234", "ending 1234", "Card 1234"): bank SMS have one, shop receipts don't.
+// A masked account or card number ("XX1234", "A/C *5678", "ending 1234", "Card 1234"): bank SMS have one, shop receipts don't.
 export const BANK_MARK = /(?:^|[^a-z0-9])[x*]+\d{3,6}|ending\s*(?:with\s*)?\d{4}|card\s*(?:no\.?\s*)?\d{4}/i;
 export const AMOUNT = /(?:\b(?:rs\.?|inr)|₹)\s*(\d[\d,]*(?:\.\d{1,2})?)|\bdebited by\s*(\d[\d,]*(?:\.\d{1,2})?)/i;
 
 // "Avl Lmt: Rs 30,565.10", "Avl Bal Rs 1,000.00", "Avl bal:INR 5,000.00": removed before taking the amount.
 const BALANCE = /\b(?:avl\.?|avbl\.?|available)\s*(?:bal(?:ance)?|lmt|limit)\b[^0-9]{0,12}\d[\d,]*(?:\.\d+)?/gi;
+// "Refno 1111…", "Ref no", "Ref", "reference number is", "RRN:", "UPI:1111…", "UPI/P2M/1111…/".
+const REF = /\b(?:ref(?:erence)?\s*(?:no|number)?\.?\s*(?:is)?|rrn|upi)\s*[:.]?\s*(\d{6,})|UPI\/P2[AM]\/(\d{6,})/i;
 const ACCOUNT = /(?:^|[^a-z0-9])[x*]+(\d{3,6})|ending\s*(?:with\s*)?(\d{4})|card\s*(?:no\.?\s*)?(\d{4})/i;
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
@@ -73,11 +76,13 @@ export function parseBankSms(body: string): BankTxn | null {
   if (!(amount > 0)) return null;
   const acct = ACCOUNT.exec(body);
   const payee = PAYEE.map((re) => re.exec(body)?.[1]?.trim()).find((x) => x);
+  const ref = REF.exec(body);
   return {
     source: sourceOf(body),
     amount,
     account: acct ? (acct[1] ?? acct[2] ?? acct[3]) : null,
     date: dateOf(body),
     merchantRaw: payee || 'Unknown payee',
+    ref: ref ? (ref[1] ?? ref[2]) : null,
   };
 }
