@@ -15,6 +15,12 @@ describe('toPayments', () => {
     ]);
   });
 
+  it('uses the day the SMS arrived when it has no date', () => {
+    const at = new Date(2026, 10, 30, 21, 0).getTime();
+    const [p] = toPayments([{ id: 'd', receivedAt: at, sender: 'AX-ICICIT', body: 'Rs 99.00 debited from your ICICI Bank Acct XX123 towards NETFLIX.' }]);
+    expect(p.date).toBe('2026-11-30');
+  });
+
   it('skips messages that are not a known debit format', () => {
     expect(toPayments([{ id: 'c', receivedAt: 1, sender: 'AX-ICICIT', body: 'Rs 500 debited towards OTP 1234...' }])).toEqual([]);
   });

@@ -4,6 +4,10 @@ Personal Android app (sideloaded APK, single user, not on Play Store). Watches b
 spends, figures out what was bought, splits items among flatmates based on food preferences,
 keeps an offline history, and produces a weekly per-group summary to copy into Splitwise.
 
+**Next direction (from 2026-11-29):** the app becomes a broader personal finance app (new name), with Splitter as
+one part: track and categorise every payment from all 3 sources, weekly/monthly analysis, SBI statement import,
+Rapido driver matching. See [product/finance-analyst.md](product/finance-analyst.md).
+
 **Splitwise constraint:** all third-party API access (API key and OAuth) requires Splitwise Pro,
 and access stops when Pro lapses. We don't pay for Pro unless the weekly copy-paste proves painful.
 
@@ -173,7 +177,7 @@ tag items → review screen → save to history.
 | Split (`src/split/splitBill.ts`): item → people who have its category; fees/discounts pro rata; paise-exact | ✅ | ✅ unit tests |
 | Extractor picks a category per item; retries a busy model (503) before falling back; 429 → next model | ✅ | ✅ unit tests · ✅ live run 14 screens |
 | Bank SMS receiver (`modules/bank-sms`): saves debit SMS even when closed; Payments screen lists them | ✅ | ✅ unit tests (parsing) · ✅ on phone (ICICI; SBI SMS stopped arriving on the bank's side) |
-| EAS Update (channel `preview`, runtime policy `fingerprint`): `npm run update -- "message"` | ✅ | ✅ on phone. Any Kotlin change = new fingerprint = new APK; updates only reach the build with the same runtime |
+| EAS Update (channel `preview`, runtime policy `fingerprint`): `npm run update -- "message"` | ✅ | ✅ on phone. Any Kotlin change = new fingerprint = new APK; updates only reach the build with the same runtime. `.gitignore` is part of the fingerprint too. Check with `npx eas-cli@latest fingerprint:compare --build-id <id>` before publishing |
 | Settings → App version (build fingerprint + running update) and **Check for update** (downloads and restarts: the order-watch service keeps the app alive, so closing it doesn't load an update) | ✅ | ✅ unit tests · ✅ on phone |
 | Categories added in the app (`src/data/categories.ts`, ids `my-…`, own sections); offered to the model | ✅ | ✅ unit tests |
 | UI: shared theme + building blocks (`src/ui/`); list screens open a separate add/edit screen | ✅ | ✅ shipped by EAS Update |

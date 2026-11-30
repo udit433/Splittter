@@ -9,7 +9,7 @@ import { Avatar, Badge, Button, Card, Empty, List, Row, Screen, SectionLabel } f
 import { color, type } from '../ui/theme';
 
 const SMS = PermissionsAndroid.PERMISSIONS.RECEIVE_SMS;
-const SOURCE: Record<string, string> = { ICICI_CC: 'ICICI card', ICICI_UPI: 'ICICI UPI', SBI_UPI: 'SBI UPI', MANUAL: 'Added by you' };
+const SOURCE: Record<string, string> = { ICICI_CC: 'ICICI card', ICICI_UPI: 'ICICI UPI', SBI_UPI: 'SBI UPI', OTHER: 'Bank', MANUAL: 'Added by you' };
 
 // "instamart" → "Instamart"; an unknown payee as the bank wrote it, "AMAZON PAY" → "Amazon Pay".
 const titleCase = (s: string) => s.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
@@ -61,7 +61,7 @@ export default function Payments() {
         <Card style={styles.ask}>
           <Text style={type.heading}>Allow bank SMS</Text>
           <Text style={type.small}>
-            Splitter reads only debit SMS (&quot;debited&quot; or &quot;spent&quot;) and keeps them on this phone. If Android
+            Splitter reads only bank debit SMS and keeps them on this phone. If Android
             blocks it: App info → ⋮ → Allow restricted settings, then try again.
           </Text>
           <Button title="Allow" onPress={allow} />

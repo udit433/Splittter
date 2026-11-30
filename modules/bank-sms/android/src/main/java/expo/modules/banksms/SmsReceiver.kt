@@ -15,7 +15,7 @@ import android.provider.Telephony
 import java.io.File
 
 /**
- * Saves incoming debit SMS ("debited" / "spent") to filesDir/bank-sms/<time>-<sender hash>.txt as
+ * Saves incoming bank debit SMS (any common wording, see isDebit) to filesDir/bank-sms/<time>-<sender hash>.txt as
  * "<sender>\n<body>", and (if notifications are allowed) posts "New payment, tap to split", which opens
  * Splitter's review screen. Splitter parses them (src/sms/) when it opens; other SMS are never stored.
  * Files older than 6 months are deleted.
@@ -27,7 +27,7 @@ class SmsReceiver : BroadcastReceiver() {
     // A long SMS arrives in parts; join them per sender.
     parts.groupBy { it.originatingAddress ?: "" }.forEach { (sender, msgs) ->
       val body = msgs.joinToString("") { it.messageBody ?: "" }
-      if (!DEBIT.containsMatchIn(body)) return@forEach
+      if (!isDebit(body)) return@forEach
       val dir = inbox(context).apply { mkdirs() }
       val now = System.currentTimeMillis()
       val id = "$now-${sender.hashCode().toUInt()}"
@@ -54,7 +54,7 @@ class SmsReceiver : BroadcastReceiver() {
       .setPackage(ctx.packageName)
       .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     val tap = PendingIntent.getActivity(ctx, id.hashCode(), open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-    val amount = AMOUNT.find(body)?.groupValues?.get(1)
+    val amount = AMOUNT.find(body)?.groupValues?.drop(1)?.firstOrNull { it.isNotEmpty() }
     val notice = builder
       .setSmallIcon(ctx.applicationInfo.icon)
       .setContentTitle(if (amount != null) "₹$amount paid" else "New payment")
@@ -67,9 +67,15 @@ class SmsReceiver : BroadcastReceiver() {
   }
 
   companion object {
-    private val DEBIT = Regex("""\b(debited|spent)\b""", RegexOption.IGNORE_CASE)
-    // "INR 281.00 spent", "debited for Rs 238.00", "debited by 211.00"
-    private val AMOUNT = Regex("""(?:INR|Rs\.?|debited by)\s*([\d,]+(?:\.\d{1,2})?)""", RegexOption.IGNORE_CASE)
+    // Same patterns as src/sms/parseBankSms.ts (a unit test checks they match): a debit word, an amount and a
+    // masked account/card number, and not an OTP, credit, reminder, failed or reversed payment.
+    private val DEBIT_WORD = Regex("""\b(?:debited|debit|spent|sent|paid|withdrawn|deducted|purchase|txn of|transaction of)\b""", RegexOption.IGNORE_CASE)
+    private val NOT_A_DEBIT = Regex("""\b(?:otp|one time password|will be debited|to be debited|is due|declined|failed|unsuccessful|reversed|refunded|received|requested|credited to your)\b""", RegexOption.IGNORE_CASE)
+    private val BANK_MARK = Regex("""(?:^|[^a-z0-9])[x*]+\d{3,6}|ending\s*(?:with\s*)?\d{4}|card\s*(?:no\.?\s*)?\d{4}""", RegexOption.IGNORE_CASE)
+    private val AMOUNT = Regex("""(?:\b(?:rs\.?|inr)|₹)\s*(\d[\d,]*(?:\.\d{1,2})?)|\bdebited by\s*(\d[\d,]*(?:\.\d{1,2})?)""", RegexOption.IGNORE_CASE)
+
+    fun isDebit(body: String) = DEBIT_WORD.containsMatchIn(body) && !NOT_A_DEBIT.containsMatchIn(body) &&
+      BANK_MARK.containsMatchIn(body) && AMOUNT.containsMatchIn(body)
     private const val MAX_KEPT = 500
     private const val KEEP_MS = 183L * 86_400_000L // 6 months, same as src/data/payments.ts
     private const val CHANNEL = "payments"
