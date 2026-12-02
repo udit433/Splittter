@@ -70,7 +70,7 @@ export default function ImportStatement() {
       <Card>
         <Text style={type.heading}>SBI statement</Text>
         <Text style={type.small}>
-          In the SBI WhatsApp chat (+91 90226 90226) ask for the account statement, then Share → Splitter. Or pick the
+          In the SBI WhatsApp chat (+91 90226 90226) ask for the account statement, then Share → Almanac. Or pick the
           PDF here. It&apos;s read on this phone only. Payments already known are not added twice.
         </Text>
       </Card>
@@ -137,7 +137,7 @@ export default function ImportStatement() {
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  warn: { backgroundColor: color.warnSoft, borderColor: '#F4DDB0' },
+  warn: { backgroundColor: color.warnSoft, borderColor: color.border },
   warnText: { color: color.warn },
 });
 

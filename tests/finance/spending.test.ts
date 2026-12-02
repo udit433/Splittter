@@ -1,5 +1,5 @@
 import type { StoredPayment } from '../../src/data/payments';
-import { byCategory, filterSpending, lastMonths, monthTotals, mySpending, sortSpending, type SpendEntry } from '../../src/finance/spending';
+import { byCategory, filterSpending, lastMonths, monthTotals, mySpending, sortSpending, thisMonth, type SpendEntry } from '../../src/finance/spending';
 
 const pay = (p: Partial<StoredPayment> & { id: string }): StoredPayment => ({
   receivedAt: 0,
@@ -76,6 +76,14 @@ describe('months', () => {
       { month: '2026-10', total: 0 },
       { month: '2026-11', total: 0.3 },
     ]);
+  });
+});
+
+describe('thisMonth (the home headline)', () => {
+  it('gives the month, its total and how many payments, for the month `now` is in', () => {
+    const es = [entry({ id: 'a', date: '2026-12-01', amount: 100.5 }), entry({ id: 'b', date: '2026-12-02', amount: 50 }), entry({ id: 'c', date: '2026-11-30', amount: 999 })];
+    expect(thisMonth(es, new Date(2026, 11, 2, 9).getTime())).toEqual({ month: '2026-12', total: 150.5, count: 2 });
+    expect(thisMonth([], new Date(2026, 11, 2).getTime())).toEqual({ month: '2026-12', total: 0, count: 0 });
   });
 });
 

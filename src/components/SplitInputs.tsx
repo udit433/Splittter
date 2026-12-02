@@ -1,7 +1,7 @@
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import type { SplitMethod } from '../split/manualSplit';
 import { rupees } from '../summary/money';
-import { color, radius, space, type } from '../ui/theme';
+import { color, font, radius, space, type } from '../ui/theme';
 
 const UNIT: Record<SplitMethod, { before: string; after: string; placeholder: string }> = {
   amounts: { before: '₹', after: '', placeholder: '0' },
@@ -70,5 +70,5 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.sm,
   },
   input: { width: 72, paddingVertical: 8, fontSize: 16, color: color.text, textAlign: 'right' },
-  amount: { width: 84, textAlign: 'right', fontSize: 15, fontWeight: '600', color: color.text, fontVariant: ['tabular-nums'] },
+  amount: { width: 84, textAlign: 'right', fontSize: 15, fontFamily: font.bold, color: color.text, fontVariant: ['tabular-nums'] },
 });

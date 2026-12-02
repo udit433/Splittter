@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "splitter",
+    "name": "Almanac",
     "slug": "splitter",
     "scheme": "splitter",
     "version": "1.0.0",
@@ -48,10 +48,13 @@
         {
           "android": {
             "enabled": true,
-            "singleShareMimeTypes": ["application/pdf"]
+            "singleShareMimeTypes": [
+              "application/pdf"
+            ]
           }
         }
-      ]
+      ],
+      "expo-font"
     ],
     "updates": {
       "url": "https://u.expo.dev/eb7c09fa-5f11-4961-a220-c05dd0625eaf"

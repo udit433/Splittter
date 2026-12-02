@@ -5,7 +5,7 @@ import type { GroupSummary } from '../data/payments';
 import { formatSummary, shortDate, titleCase } from '../summary/formatSummary';
 import { rupees } from '../summary/money';
 import { Button, Card } from '../ui/components';
-import { color, space, type } from '../ui/theme';
+import { color, font, space, type } from '../ui/theme';
 
 /** One group's totals: what to type into one Splitwise expense, and a copy of it for the notes. */
 export function GroupSummaryCard({ summary }: { summary: GroupSummary }) {
@@ -40,8 +40,8 @@ export function GroupSummaryCard({ summary }: { summary: GroupSummary }) {
 
 const styles = StyleSheet.create({
   top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  total: { fontSize: 20, fontWeight: '700', color: color.text, fontVariant: ['tabular-nums'] },
+  total: { fontSize: 20, fontFamily: font.bold, color: color.text, fontVariant: ['tabular-nums'] },
   line: { flexDirection: 'row', justifyContent: 'space-between' },
-  amount: { fontSize: 16, fontWeight: '600', color: color.text, fontVariant: ['tabular-nums'] },
+  amount: { fontSize: 16, fontFamily: font.bold, color: color.text, fontVariant: ['tabular-nums'] },
   notes: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.border, paddingTop: space.sm, gap: 2 },
 });

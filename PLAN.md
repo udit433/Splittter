@@ -7,6 +7,8 @@ keeps an offline history, and produces a weekly per-group summary to copy into S
 **Next direction (from 2026-11-29):** the app becomes a broader personal finance app (new name), with Splitter as
 one part: track and categorise every payment from all 3 sources, weekly/monthly analysis, SBI statement import,
 Rapido driver matching. See [product/finance-analyst.md](product/finance-analyst.md).
+**Since 2026-12-02 the app is "Almanac"**; finances are its **Money** chapter (01 Spend · 02 Ledger · 03 Split, where
+Split is this splitter). Package id `com.splitter.app` and EAS slug stay. See [product/design-system.md](product/design-system.md).
 
 **Splitwise constraint:** all third-party API access (API key and OAuth) requires Splitwise Pro,
 and access stops when Pro lapses. We don't pay for Pro unless the weekly copy-paste proves painful.
@@ -186,6 +188,14 @@ tag items → review screen → save to history.
 | SMS reader for the common Indian bank wordings + reference number; sender check (verified ICICI/SBI headers; others held for the owner to confirm; `src/sms/senders.ts`) | ✅ | ✅ unit tests · ⬜ on phone |
 | Spending categories (`src/finance/`): brand table (10–25 major Indian brands per category), owner's pick saved per payee (UPI id or name) and reused; review screen dropdown; "Only mine" | ✅ | ✅ unit tests · ⬜ on phone |
 | SBI statement import: Share → Splitter (expo-sharing) or pick; PDF opened on the phone (`modules/pdf-text`, PdfBox-Android) with the password from Settings; parser (`src/statement/`) checked on a real 63-row statement (all balances add up); 6 months; matched to SMS/hand-added payments by reference or day + amount | ✅ | ✅ unit tests · ⬜ on phone |
+| Statement on the phone: amounts can sit mid-row in PdfBox's text; payee = part after `UPI/DR/<ref>/`; re-import fixes payees read badly before; result lists where every debit went (added / fixed / known / too old / not spending / unread) | ✅ | ✅ unit tests · ⬜ on phone |
+| Weekly statements: rows from the last 8 days are "to split"; captures kept 8 days (cap 1000 per app) | ✅ | ✅ unit tests · ⬜ on phone (build f8fbd541) |
+| Spend screen (`src/app/spending.tsx`, product/spending-view.md): month columns (last 6), ranked category bars, account filter, sort; only my share of splits | ✅ | ✅ unit tests · ✅ on phone (crash on a month with payments fixed) |
+| Payee rename (per UPI id / name, all their payments) and own spending categories ("+ New category") | ✅ | ✅ unit tests · ⬜ on phone |
+| Split methods: by items / equally, exact amounts, percent, shares (ratio); paise-exact; method saved with the split (schema v6) | ✅ | ✅ unit tests · ⬜ on phone |
+| Error screen on every route (Go back / Try again) instead of a black app | ✅ | ⬜ on phone |
+| Redesign "Almanac" (product/design-system.md): app renamed; Money chapter with 01 Spend · 02 Ledger · 03 Split; Home shows only this month's spend + what waits; Setup holds the rest; Swiss editorial type (Schibsted Grotesk, IBM Plex Mono) + brutalist blocks | ✅ | ⬜ on phone (needs a new build: app name + fonts) |
+| Swiggy food capture | ❌ | still not readable (diagnosing) |
 
 #### Core loop design (decided 2026-11-25)
 - **Every payment is reviewed** (only the owner knows the group/people): SMS → notification "New payment, tap to

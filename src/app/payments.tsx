@@ -10,7 +10,7 @@ import { useDb } from '../data/useDb';
 import { rupees } from '../summary/money';
 import { Avatar, Badge, Button, Card, Empty, List, Row, Screen, SectionLabel, TextLink } from '../ui/components';
 import { payeeLabel, SOURCE } from '../ui/paymentLabels';
-import { color, space, type } from '../ui/theme';
+import { color, font, space, type } from '../ui/theme';
 
 const SMS = PermissionsAndroid.PERMISSIONS.RECEIVE_SMS;
 const payee = payeeLabel;
@@ -86,7 +86,7 @@ export default function Payments() {
         <Card style={styles.ask}>
           <Text style={type.heading}>Allow bank SMS</Text>
           <Text style={type.small}>
-            Splitter reads only bank debit SMS and keeps them on this phone. If Android
+            Almanac reads only bank debit SMS and keeps them on this phone. If Android
             blocks it: App info → ⋮ → Allow restricted settings, then try again.
           </Text>
           <Button title="Allow" onPress={allow} />
@@ -149,13 +149,13 @@ export default function Payments() {
 }
 
 const styles = StyleSheet.create({
-  ask: { backgroundColor: color.warnSoft, borderColor: '#F4DDB0' },
+  ask: { backgroundColor: color.warnSoft, borderColor: color.border },
   held: { gap: 2, paddingTop: space.sm },
   links: { flexDirection: 'row', gap: space.lg },
   buttons: { flexDirection: 'row', gap: space.sm },
   grow: { flex: 1 },
   right: { alignItems: 'flex-end', gap: 4 },
-  amount: { fontSize: 16, fontWeight: '700', color: color.text, fontVariant: ['tabular-nums'] },
+  amount: { fontSize: 16, fontFamily: font.bold, color: color.text, fontVariant: ['tabular-nums'] },
 });
 
 export { ErrorBoundary } from '../ui/ErrorScreen'; // a crash shows a way back, not a black screen

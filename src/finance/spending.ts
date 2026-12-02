@@ -56,6 +56,13 @@ export function monthTotals(entries: readonly SpendEntry[], months: readonly str
   return months.map((month) => ({ month, total: sum(entries.filter((e) => e.date.startsWith(month)).map((e) => e.amount)) }));
 }
 
+/** The month `now` is in: its total so far and how many payments (the home headline). */
+export function thisMonth(entries: readonly SpendEntry[], now: number): { month: string; total: number; count: number } {
+  const [month] = lastMonths(now, 1);
+  const mine = entries.filter((e) => e.date.startsWith(month));
+  return { month, total: sum(mine.map((e) => e.amount)), count: mine.length };
+}
+
 export function filterSpending(entries: readonly SpendEntry[], f: SpendFilter): SpendEntry[] {
   return entries.filter(
     (e) =>

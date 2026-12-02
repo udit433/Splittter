@@ -26,7 +26,7 @@ import { shortDate } from '../summary/formatSummary';
 import { rupees } from '../summary/money';
 import { Badge, Button, Card, Chip, Chips, Field, List, Row, Screen, SectionLabel, TextLink } from '../ui/components';
 import { payeeLabel } from '../ui/paymentLabels';
-import { color, space, type } from '../ui/theme';
+import { color, font, space, type } from '../ui/theme';
 
 const NO_KEY = 'Add your free Gemini key in Settings to read items.';
 
@@ -200,7 +200,7 @@ export default function Review() {
 
   return (
     <Screen>
-      <Stack.Screen options={{ title: 'Split payment' }} />
+      <Stack.Screen options={{ title: 'Payment' }} />
       <Card>
         <View style={styles.top}>
           <Text style={[type.heading, styles.grow]}>{shownPayee}</Text>
@@ -302,7 +302,7 @@ export default function Review() {
           {editing !== null && items[editing] && (
             <Card>
               <Text style={type.heading}>{items[editing].name}</Text>
-              <Text style={type.small}>Pick what it is. Splitter remembers it for next time.</Text>
+              <Text style={type.small}>Pick what it is. It&apos;s remembered for next time.</Text>
               {sections(cats).map(({ section, categories }) => (
                 <View key={section} style={styles.section}>
                   <Text style={type.label}>{section}</Text>
@@ -417,15 +417,15 @@ export default function Review() {
 
 const styles = StyleSheet.create({
   top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  amount: { fontSize: 32, fontWeight: '700', color: color.text, fontVariant: ['tabular-nums'] },
-  price: { fontSize: 15, fontWeight: '600', color: color.text, fontVariant: ['tabular-nums'] },
+  amount: { fontSize: 34, fontFamily: font.black, letterSpacing: -1, color: color.text, fontVariant: ['tabular-nums'] },
+  price: { fontSize: 15, fontFamily: font.bold, color: color.text, fontVariant: ['tabular-nums'] },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  warn: { backgroundColor: color.warnSoft, borderColor: '#F4DDB0' },
+  warn: { backgroundColor: color.warnSoft, borderColor: color.border },
   section: { gap: space.xs },
   buttons: { flexDirection: 'row', gap: space.sm },
   grow: { flex: 1 },
-  issue: { color: color.warn, fontWeight: '600' },
-  ok: { color: color.primary, fontWeight: '600' },
+  issue: { color: color.warn, fontFamily: font.bold },
+  ok: { color: color.good, fontFamily: font.bold },
 });
 
 export { ErrorBoundary } from '../ui/ErrorScreen'; // a crash shows a way back, not a black screen

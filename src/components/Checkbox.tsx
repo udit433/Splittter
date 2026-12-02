@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { color } from '../ui/theme';
+import { color, font } from '../ui/theme';
 
 /** A tappable row with a tick box, or a radio dot when only one option can be picked. */
 export function Checkbox({
@@ -35,15 +35,15 @@ const styles = StyleSheet.create({
   box: {
     width: 22,
     height: 22,
-    borderRadius: 6,
+    borderRadius: 3,
     borderWidth: 2,
-    borderColor: '#B9BFC8',
+    borderColor: color.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
   round: { borderRadius: 11 },
-  on: { borderColor: color.primary, backgroundColor: color.primary },
-  tick: { color: '#fff', fontSize: 14, fontWeight: '700', lineHeight: 16 },
-  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#fff' },
-  label: { fontSize: 16, color: color.text, flexShrink: 1 },
+  on: { borderColor: color.border, backgroundColor: color.text },
+  tick: { color: color.surface, fontSize: 14, fontFamily: font.bold, lineHeight: 16 },
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: color.surface },
+  label: { fontSize: 16, fontFamily: font.regular, color: color.text, flexShrink: 1 },
 });

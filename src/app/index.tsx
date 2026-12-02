@@ -1,46 +1,40 @@
-// Home: capture status, and the way into everything else.
+// Home: the Money chapter's front page. Only the main thing (this month's spend), the one thing waiting for
+// you, and the index of the three parts; everything configured once is in Setup (product/design-system.md).
 import { router, useFocusEffect, type Href } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import ScreenReader from '../../modules/screen-reader';
-import { listCategories } from '../data/categories';
-import { listGroups } from '../data/groups';
-import { listKnownItems } from '../data/knownItems';
 import { currentSummary, listPayments, myShares } from '../data/payments';
-import { lastMonths, monthTotals, mySpending } from '../finance/spending';
-import { shortRupees } from '../summary/money';
-import { listPeople } from '../data/people';
 import { syncPayments } from '../data/sync';
 import { useDb } from '../data/useDb';
-import { Badge, Button, Card } from '../ui/components';
-import { color, radius, space, type } from '../ui/theme';
+import { mySpending, thisMonth } from '../finance/spending';
+import { rupees } from '../summary/money';
+import { brand } from '../ui/brand';
+import { ActionBlock } from '../ui/components';
+import { monthName } from '../ui/paymentLabels';
+import { color, font, space, stroke, type } from '../ui/theme';
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 export default function Home() {
   const db = useDb();
   const insets = useSafeAreaInsets();
-  const read = useCallback(
-    () => ({
-      capturing: ScreenReader.isServiceEnabled(),
-      canSwitch: ScreenReader.canSwitchCapture(),
-      usageAccess: ScreenReader.hasUsageAccess(),
-      toSplit: listPayments(db).filter((p) => p.status === 'new').length,
-      spentThisMonth: monthTotals(mySpending(listPayments(db), myShares(db)), lastMonths(Date.now(), 1))[0].total,
+  const read = useCallback(() => {
+    const payments = listPayments(db);
+    const now = Date.now();
+    return {
+      captureReady: ScreenReader.canSwitchCapture() && ScreenReader.hasUsageAccess(),
+      toSplit: payments.filter((p) => p.status === 'new').length,
+      month: thisMonth(mySpending(payments, myShares(db)), now),
       groupsToSettle: currentSummary(db).length,
-      people: listPeople(db).length,
-      groups: listGroups(db).length,
-      items: listKnownItems(db).length,
-      categories: listCategories(db).length,
-      screens: ScreenReader.getDumps().length,
-    }),
-    [db]
-  );
+      today: new Date(now).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }),
+    };
+  }, [db]);
   const [s, setS] = useState(read);
   const refresh = useCallback(() => {
     ScreenReader.startWatcher(); // no-op until set up; harmless if already running
-    syncPayments(db); // SMS that arrived while Splitter was in the background
+    syncPayments(db); // SMS that arrived while the app was in the background
     setS(read());
   }, [db, read]);
 
@@ -51,116 +45,97 @@ export default function Home() {
     return () => sub.remove();
   }, [refresh]);
 
-  const tiles: { icon: string; title: string; subtitle: string; href: Href }[] = [
-    { icon: '💳', title: 'Payments', subtitle: s.toSplit ? `${s.toSplit} to split` : 'All split', href: '/payments' },
-    { icon: '📊', title: 'Spending', subtitle: `${shortRupees(s.spentThisMonth)} this month`, href: '/spending' },
-    { icon: '📋', title: 'Summary', subtitle: s.groupsToSettle ? plural(s.groupsToSettle, 'group') + ' to settle' : 'Nothing to settle', href: '/summary' },
-    { icon: '👥', title: 'People', subtitle: plural(s.people, 'person', 'people'), href: '/people' },
-    { icon: '🏠', title: 'Groups', subtitle: plural(s.groups, 'group'), href: '/groups' },
-    { icon: '🏷️', title: 'Saved items', subtitle: plural(s.items, 'item'), href: '/items' },
-    { icon: '🗂️', title: 'Categories', subtitle: plural(s.categories, 'category', 'categories'), href: '/categories' },
-    { icon: '🧾', title: 'Capture log', subtitle: plural(s.screens, 'screen'), href: '/capture-log' },
-    { icon: '⚙️', title: 'Settings', subtitle: 'Gemini key, alerts', href: '/settings' },
+  const { spend, ledger, split } = brand.parts;
+  const index: { no: string; name: string; about: string; status: string; href: Href }[] = [
+    { ...spend, status: `${plural(s.month.count, 'payment')} this month`, href: '/spending' },
+    { ...ledger, status: s.toSplit ? `${s.toSplit} to split` : 'All sorted', href: '/payments' },
+    { ...split, status: s.groupsToSettle ? `${plural(s.groupsToSettle, 'group')} to settle` : 'Nothing to settle', href: '/summary' },
   ];
-  const rows = Array.from({ length: Math.ceil(tiles.length / 2) }, (_, i) => tiles.slice(i * 2, i * 2 + 2));
-  const ready = s.canSwitch && s.usageAccess;
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={[styles.body, { paddingTop: insets.top + space.lg }]}>
-      <View style={styles.header}>
-        <Text style={type.title}>Splitter</Text>
-        <Text style={type.small}>Split every order by what each person has.</Text>
+      <View style={styles.masthead}>
+        <Text style={styles.wordmark}>{brand.app.toUpperCase()}</Text>
+        <Text style={type.label}>{s.today}</Text>
+      </View>
+      <Text style={type.title}>{brand.chapter}</Text>
+
+      <View style={styles.headline}>
+        <Text style={type.label}>{monthName(s.month.month)} so far</Text>
+        <Text style={type.display} numberOfLines={1} adjustsFontSizeToFit>
+          {rupees(s.month.total)}
+        </Text>
+        <Text style={type.small}>Your spend: only your share of splits; investments and own transfers left out.</Text>
       </View>
 
-      <Card>
-        <View style={styles.cardTop}>
-          <Text style={type.heading}>Cart capture</Text>
-          <Badge label={s.capturing ? 'On' : 'Off'} tone={s.capturing ? 'good' : 'neutral'} />
-        </View>
-        {ready ? (
-          <Text style={type.small}>
-            Switches on by itself only while a food or grocery app is open, and off after each cart and
-            whenever you leave the app, so payment apps work.
-          </Text>
-        ) : (
-          <>
-            <Text style={type.small}>Set up once so capture switches itself on and off:</Text>
-            <Step done={s.canSwitch} title="Switch permission" hint="From the laptop: adb shell pm grant com.splitter.app android.permission.WRITE_SECURE_SETTINGS" />
-            <Step done={s.usageAccess} title="Usage access" hint="Lets Splitter see which app is open. Nothing else is read." />
-            {!s.usageAccess && <Button title="Allow usage access" onPress={() => ScreenReader.openUsageAccessSettings()} />}
-            {!s.capturing && (
-              <Button title="Turn on by hand" variant="secondary" onPress={() => ScreenReader.openAccessibilitySettings()} />
-            )}
-          </>
-        )}
-      </Card>
+      {s.toSplit > 0 && (
+        <ActionBlock
+          title={`${plural(s.toSplit, 'payment')} to split`}
+          hint="Pick who's in, or mark them as only yours."
+          onPress={() => router.navigate('/payments')}
+        />
+      )}
+      {!s.captureReady && (
+        <ActionBlock tone="plain" title="Set up cart capture" hint="Needed once, so orders split themselves." onPress={() => router.navigate('/setup')} />
+      )}
 
-      <Text style={[type.label, styles.label]}>Manage</Text>
-      {rows.map((row) => (
-        <View key={row[0].title} style={styles.tileRow}>
-          {row.map((t) => (
-            <Pressable
-              key={t.title}
-              onPress={() => router.navigate(t.href)}
-              accessibilityRole="button"
-              style={({ pressed }) => [styles.tile, pressed && styles.tilePressed]}
-            >
-              <View style={styles.icon}>
-                <Text style={styles.iconText}>{t.icon}</Text>
-              </View>
-              <Text style={type.heading}>{t.title}</Text>
-              <Text style={type.small}>{t.subtitle}</Text>
-            </Pressable>
-          ))}
-        </View>
-      ))}
+      <View style={styles.index}>
+        {index.map((p) => (
+          <Pressable
+            key={p.no}
+            onPress={() => router.navigate(p.href)}
+            accessibilityRole="button"
+            accessibilityLabel={`${p.name}: ${p.status}`}
+            style={({ pressed }) => [styles.entry, pressed && styles.entryPressed]}
+          >
+            <Text style={styles.no}>{p.no}</Text>
+            <View style={styles.entryText}>
+              <Text style={styles.entryName}>{p.name}</Text>
+              <Text style={type.small}>{p.about}</Text>
+              <Text style={styles.status}>{p.status}</Text>
+            </View>
+            <Text style={styles.arrow}>→</Text>
+          </Pressable>
+        ))}
+      </View>
+
+      <Pressable onPress={() => router.navigate('/setup')} accessibilityRole="button" hitSlop={8} style={styles.setup}>
+        <Text style={type.label}>Setup</Text>
+        <Text style={type.small}>People, groups, items, capture, settings →</Text>
+      </Pressable>
     </ScrollView>
-  );
-}
-
-function Step({ done, title, hint }: { done: boolean; title: string; hint: string }) {
-  return (
-    <View style={styles.step}>
-      <Text style={[styles.stepMark, done && styles.stepDone]}>{done ? '✓' : '○'}</Text>
-      <View style={styles.stepText}>
-        <Text style={type.body}>{title}</Text>
-        {!done && <Text selectable style={type.small}>{hint}</Text>}
-      </View>
-    </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.bg },
-  body: { padding: space.lg, gap: space.md, paddingBottom: space.xl * 2 },
-  header: { gap: space.xs, marginBottom: space.sm },
-  cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  step: { flexDirection: 'row', gap: space.md, alignItems: 'flex-start' },
-  stepMark: { fontSize: 18, width: 20, textAlign: 'center', color: color.faint },
-  stepDone: { color: color.primary, fontWeight: '700' },
-  stepText: { flex: 1, gap: 2 },
-  label: { marginTop: space.sm, paddingHorizontal: space.xs },
-  tileRow: { flexDirection: 'row', gap: space.md },
-  tile: {
-    flex: 1,
-    backgroundColor: color.surface,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: color.border,
-    padding: space.lg,
-    gap: 2,
+  body: { padding: space.lg, gap: space.lg, paddingBottom: space.xxl * 2 },
+  masthead: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'baseline',
+    borderBottomWidth: 4,
+    borderBottomColor: color.border,
+    paddingBottom: space.sm,
   },
-  tilePressed: { backgroundColor: '#F0F2F4' },
-  icon: {
-    width: 40,
-    height: 40,
-    borderRadius: radius.md,
-    backgroundColor: color.primarySoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: space.sm,
+  wordmark: { fontFamily: font.black, fontSize: 15, letterSpacing: 3, color: color.accent },
+  headline: { gap: space.xs },
+  index: { borderTopWidth: stroke.block, borderTopColor: color.border, marginTop: space.sm },
+  entry: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: space.md,
+    paddingVertical: space.lg,
+    borderBottomWidth: stroke.block,
+    borderBottomColor: color.border,
   },
-  iconText: { fontSize: 20 },
+  entryPressed: { backgroundColor: color.warnSoft },
+  no: { fontFamily: font.monoMedium, fontSize: 13, color: color.accent, paddingTop: 8, width: 24 },
+  entryText: { flex: 1, gap: 2 },
+  entryName: { fontFamily: font.black, fontSize: 32, lineHeight: 36, letterSpacing: -1.2, color: color.text },
+  status: { fontFamily: font.monoMedium, fontSize: 12, letterSpacing: 0.4, color: color.text, marginTop: 4 },
+  arrow: { fontFamily: font.bold, fontSize: 26, color: color.text, paddingTop: 2 },
+  setup: { gap: 2, paddingTop: space.sm },
 });
 
 export { ErrorBoundary } from '../ui/ErrorScreen'; // a crash shows a way back, not a black screen

@@ -10,7 +10,7 @@ import { spendCategoryName } from '../finance/spendCategories';
 import { rupees, shortRupees } from '../summary/money';
 import { Avatar, Badge, Card, Chip, Chips, Empty, List, Row, Screen, SectionLabel, TextLink } from '../ui/components';
 import { dayLabel, monthName, SOURCE } from '../ui/paymentLabels';
-import { color, radius, space, type } from '../ui/theme';
+import { color, font, radius, space, type } from '../ui/theme';
 
 const COLUMN_HEIGHT = 96;
 const now = () => Date.now(); // read on focus (keeps render pure)
@@ -161,26 +161,26 @@ export default function Spending() {
 
 const styles = StyleSheet.create({
   headline: { gap: 2 },
-  total: { fontSize: 32, fontWeight: '700', color: color.text, letterSpacing: -0.5 },
-  columns: { flexDirection: 'row', gap: space.sm, alignItems: 'flex-end' },
+  total: { fontSize: 40, lineHeight: 44, fontFamily: font.black, letterSpacing: -1.5, color: color.text },
+  columns: { flexDirection: 'row', gap: space.sm, alignItems: 'flex-end', borderBottomWidth: 2, borderBottomColor: color.border },
   column: { flex: 1, alignItems: 'center', gap: 4 },
-  columnValue: { fontSize: 11, color: color.muted },
+  columnValue: { fontSize: 10, fontFamily: font.mono, color: color.muted },
   columnTrack: { height: COLUMN_HEIGHT, width: '100%', justifyContent: 'flex-end', alignItems: 'center' },
-  columnBar: { width: '70%', maxWidth: 28, backgroundColor: color.primary, borderTopLeftRadius: 4, borderTopRightRadius: 4 },
-  columnOff: { backgroundColor: '#B7DDD3' },
-  columnMonth: { fontSize: 13, color: color.muted },
-  strong: { color: color.text, fontWeight: '700' },
+  columnBar: { width: '72%', maxWidth: 30, backgroundColor: color.accent, borderWidth: 1.5, borderBottomWidth: 0, borderColor: color.border },
+  columnOff: { backgroundColor: color.rule },
+  columnMonth: { fontSize: 12, fontFamily: font.monoMedium, color: color.muted, textTransform: 'uppercase', paddingVertical: 4 },
+  strong: { color: color.text, fontFamily: font.bold },
   bars: { gap: space.xs },
   barRow: { gap: 6, paddingVertical: space.sm, paddingHorizontal: space.sm, marginHorizontal: -space.sm, borderRadius: radius.md },
-  barRowOn: { backgroundColor: color.primarySoft },
+  barRowOn: { backgroundColor: color.warnSoft },
   barText: { flexDirection: 'row', alignItems: 'baseline', gap: space.sm },
   grow: { flex: 1 },
-  percent: { width: 40, textAlign: 'right' },
-  barTrack: { height: 8, borderRadius: 4, backgroundColor: '#EEF0F3', overflow: 'hidden' },
-  bar: { height: 8, borderRadius: 4, backgroundColor: color.primary },
+  percent: { width: 40, textAlign: 'right', fontFamily: font.mono },
+  barTrack: { height: 10, backgroundColor: color.rule },
+  bar: { height: 10, backgroundColor: color.text },
   sortRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   right: { alignItems: 'flex-end', gap: 4 },
-  amount: { fontSize: 16, fontWeight: '700', color: color.text },
+  amount: { fontSize: 16, fontFamily: font.bold, color: color.text },
 });
 
 export { ErrorBoundary } from '../ui/ErrorScreen'; // a crash shows a way back, not a black screen

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { sections, type Category } from '../items/categories';
 import { Badge } from '../ui/components';
-import { color, radius, space } from '../ui/theme';
+import { color, font, radius, space } from '../ui/theme';
 import { Checkbox } from './Checkbox';
 
 /**
@@ -78,11 +78,11 @@ export function CategoryPicker({
 }
 
 const styles = StyleSheet.create({
-  box: { borderWidth: 1, borderColor: color.border, borderRadius: radius.md, overflow: 'hidden' },
+  box: { borderWidth: 1.5, borderColor: color.border, borderRadius: radius.md, overflow: 'hidden' },
   divider: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: color.border },
   header: { flexDirection: 'row', alignItems: 'center', minHeight: 50, gap: space.sm, paddingHorizontal: space.md },
-  pressed: { backgroundColor: '#F0F2F4' },
-  headerText: { flex: 1, fontSize: 16, fontWeight: '500', color: color.text },
+  pressed: { backgroundColor: color.warnSoft },
+  headerText: { flex: 1, fontSize: 16, fontFamily: font.medium, color: color.text },
   chevron: { fontSize: 18, color: color.faint, width: 18, textAlign: 'center' },
-  body: { paddingHorizontal: space.md, paddingBottom: space.sm, backgroundColor: '#FBFBFC' },
+  body: { paddingHorizontal: space.md, paddingBottom: space.sm, backgroundColor: color.bg },
 });
